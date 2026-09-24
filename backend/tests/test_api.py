@@ -1,0 +1,147 @@
+import io
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from app.main import app
+from app.services.exif_stripper import strip_exif_metadata
+from app.services.ai_triage import analyze_incident_report
+
+client = TestClient(app)
+
+def test_health_and_root():
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json()["status"] == "healthy"
+
+    res_root = client.get("/")
+    assert res_root.status_code == 200
+    assert "BraveSpace AI" in res_root.json()["system"]
+
+def test_exif_metadata_stripping():
+    # Create test in-memory image
+    test_img = Image.new("RGB", (100, 100), color=(255, 0, 0))
+    img_byte_arr = io.BytesIO()
+    test_img.save(img_byte_arr, format='JPEG')
+    raw_bytes = img_byte_arr.getvalue()
+
+    filename, filepath, summary = strip_exif_metadata(raw_bytes, "test_camera_photo.jpg")
+    assert filename.startswith("evidence_")
+    assert summary["exif_stripped"] is True
+    assert summary["gps_removed"] is True
+
+def test_ai_triage_engine():
+    # Critical test
+    crit_result = analyze_incident_report(
+        description="Senior students threatened to beat me up and stab me with a knife after school.",
+        bullying_type="Physical",
+        location="Hallway",
+        frequency="Ongoing",
+        educational_level="K12_BasicEd"
+    )
+    assert crit_result["severity_level"] in ["Critical", "High"]
+    assert "Physical Bullying" in crit_result["categorization"]
+    assert crit_result["threat_score"] > 60
+
+    # Cyber test
+    cyber_result = analyze_incident_report(
+        description="Spreading rumors and doctored pictures on Facebook Messenger group chat.",
+        bullying_type="Cyber",
+        location="Online",
+        frequency="A few times",
+        educational_level="K12_BasicEd"
+    )
+    assert "Cyberbullying" in cyber_result["categorization"]
+
+def test_anonymous_report_submission_and_token_lookup():
+    # Submit report
+    payload = {
+        "school_id": 1,
+        "title": "Incident at Library stairs",
+        "description": "Two classmates are calling me names and threatening to hide my backpack every morning.",
+        "bullying_type": "Verbal",
+        "location": "Classroom",
+        "frequency": "Ongoing",
+        "educational_level": "K12_BasicEd"
+    }
+    res = client.post("/api/v1/reports", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert "anonymous_token" in data
+    assert data["anonymous_token"].startswith("BSA-")
+    token = data["anonymous_token"]
+
+    # Lookup by token
+    res_status = client.get(f"/api/v1/reports/status/{token}")
+    assert res_status.status_code == 200
+    status_data = res_status.json()
+    assert status_data["anonymous_token"] == token
+    assert len(status_data["timeline"]) == 5
+    assert len(status_data["support_hotlines"]) > 0
+
+    # Send anonymous message
+    msg_payload = {"sender_type": "STUDENT", "message_text": "Here is an additional note: they were wearing red jackets."}
+    res_msg = client.post(f"/api/v1/reports/status/{token}/messages", json=msg_payload)
+    assert res_msg.status_code == 200
+    assert res_msg.json()["sender_type"] == "STUDENT"
+
+def test_counselor_auth_and_case_management():
+    # Login as K12 counselor
+    login_res = client.post("/api/v1/auth/login", json={
+        "email": "counselor.k12@bravespace.edu",
+        "password": "CounselorPass123!"
+    })
+    assert login_res.status_code == 200
+    token = login_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Get cases
+    cases_res = client.get("/api/v1/cases", headers=headers)
+    assert cases_res.status_code == 200
+    cases_list = cases_res.json()
+    assert len(cases_list) > 0
+
+    first_case_id = cases_list[0]["case_id"]
+
+    # Get case details
+    detail_res = client.get(f"/api/v1/cases/{first_case_id}", headers=headers)
+    assert detail_res.status_code == 200
+    assert detail_res.json()["case_id"] == first_case_id
+
+    # Test Pre-Conference submission
+    pre_res = client.post(
+        f"/api/v1/restorative/cases/{first_case_id}/pre-conference",
+        headers=headers,
+        json={
+            "victim_readiness": 4,
+            "offender_accountability": 4,
+            "power_imbalance_safe": True,
+            "voluntary_consent": True,
+            "pre_conference_notes": "Both parties screened and ready for mediated dialogue."
+        }
+    )
+    assert pre_res.status_code == 200
+
+def test_admin_and_compliance():
+    # Login as Admin
+    admin_res = client.post("/api/v1/auth/login", json={
+        "email": "admin@bravespace.edu",
+        "password": "AdminPass123!"
+    })
+    assert admin_res.status_code == 200
+    token = admin_res.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Analytics
+    analytics_res = client.get("/api/v1/compliance/analytics", headers=headers)
+    assert analytics_res.status_code == 200
+    assert analytics_res.json()["total_reports"] >= 4
+
+    # Staff list
+    staff_res = client.get("/api/v1/admin/staff", headers=headers)
+    assert staff_res.status_code == 200
+    assert len(staff_res.json()) >= 3
+
+    # Audit logs
+    audit_res = client.get("/api/v1/admin/audit-logs", headers=headers)
+    assert audit_res.status_code == 200
+    assert len(audit_res.json()) > 0

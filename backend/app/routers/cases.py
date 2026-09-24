@@ -1,0 +1,285 @@
+from datetime import datetime, timezone
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from sqlalchemy.orm import Session
+from sqlalchemy import or_
+from app.database.connection import get_db
+from app.database.models import Case, IncidentReport, AITriage, Evidence, User, School, MediationSession, BehavioralAgreement, CaseMessage
+from app.schemas.pydantic_models import CaseDetailOut, CaseUpdateStatus, AssignCounselorRequest, CaseMessageCreate, CaseMessageOut
+from app.routers.auth import get_current_user
+from app.services.audit_service import log_audit_event
+
+router = APIRouter(prefix="/cases", tags=["Case Management"])
+
+@router.get("")
+def list_cases(
+    department: Optional[str] = Query(None, description="K12_BasicEd, College_OSA, or All"),
+    severity: Optional[str] = Query(None, description="Critical, High, Moderate, Low"),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    search: Optional[str] = Query(None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Retrieves filtered case queue prioritized by AI severity score.
+    Counselors by default see their department unless Admin or explicitly requested.
+    """
+    query = db.query(Case).join(IncidentReport).outerjoin(AITriage)
+
+    # Department filtering
+    if department and department != "All":
+        query = query.filter(IncidentReport.educational_level == department)
+    elif current_user.role == "Counselor" and current_user.department != "System_Admin" and not department:
+        query = query.filter(IncidentReport.educational_level == current_user.department)
+
+    # Severity filtering
+    if severity and severity != "All":
+        query = query.filter(AITriage.severity_level == severity)
+
+    # Status filtering
+    if status_filter and status_filter != "All":
+        query = query.filter(Case.case_status == status_filter)
+
+    # Search filter
+    if search:
+        search_fmt = f"%{search}%"
+        query = query.filter(
+            or_(
+                IncidentReport.anonymous_token.ilike(search_fmt),
+                IncidentReport.title.ilike(search_fmt),
+                IncidentReport.description.ilike(search_fmt),
+                IncidentReport.location.ilike(search_fmt),
+                AITriage.categorization.ilike(search_fmt)
+            )
+        )
+
+    # Order by Critical threat severity first, then newest
+    cases = query.order_by(
+        AITriage.threat_score.desc().nullslast(),
+        IncidentReport.created_at.desc()
+    ).all()
+
+    results = []
+    for c in cases:
+        rep = c.report
+        triage = rep.ai_triage if rep else None
+        counselor_name = f"{c.assigned_counselor.first_name} {c.assigned_counselor.last_name}" if c.assigned_counselor else "Unassigned"
+        
+        results.append({
+            "case_id": c.case_id,
+            "report_id": rep.report_id,
+            "anonymous_token": rep.anonymous_token,
+            "title": rep.title,
+            "description": rep.description[:120] + ("..." if len(rep.description) > 120 else ""),
+            "bullying_type": rep.bullying_type,
+            "location": rep.location,
+            "frequency": rep.frequency,
+            "educational_level": rep.educational_level,
+            "case_status": c.case_status,
+            "report_status": rep.status,
+            "created_at": rep.created_at,
+            "opened_at": c.opened_at,
+            "resolved_at": c.resolved_at,
+            "assigned_counselor_id": c.assigned_counselor_id,
+            "assigned_counselor_name": counselor_name,
+            "severity_level": triage.severity_level if triage else "Moderate",
+            "threat_score": triage.threat_score if triage else 50,
+            "categorization": triage.categorization if triage else "RA 10627 Tag",
+            "routed_department": triage.routed_department if triage else rep.educational_level,
+            "has_evidence": len(rep.evidences) > 0,
+            "evidence_count": len(rep.evidences)
+        })
+
+    return results
+
+@router.get("/{case_id}", response_model=CaseDetailOut)
+def get_case_details(
+    case_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    case = db.query(Case).filter(Case.case_id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case file not found")
+
+    rep = case.report
+    triage = rep.ai_triage
+    evidences = rep.evidences
+    school = rep.school
+    counselor_name = f"{case.assigned_counselor.first_name} {case.assigned_counselor.last_name}" if case.assigned_counselor else None
+
+    # Get active mediation and agreement details
+    active_mediation = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).order_by(MediationSession.created_at.desc()).first()
+    active_agreement = db.query(BehavioralAgreement).filter(BehavioralAgreement.case_id == case.case_id).order_by(BehavioralAgreement.created_at.desc()).first()
+    messages = db.query(CaseMessage).filter(CaseMessage.report_id == rep.report_id).order_by(CaseMessage.created_at.asc()).all()
+
+    med_dict = None
+    if active_mediation:
+        med_dict = {
+            "mediation_id": active_mediation.mediation_id,
+            "pre_conference_done": active_mediation.pre_conference_done,
+            "victim_readiness": active_mediation.victim_readiness,
+            "offender_accountability": active_mediation.offender_accountability,
+            "power_imbalance_safe": active_mediation.power_imbalance_safe,
+            "voluntary_consent": active_mediation.voluntary_consent,
+            "pre_conference_notes": active_mediation.pre_conference_notes,
+            "conference_schedule": active_mediation.conference_schedule,
+            "session_outcome": active_mediation.session_outcome,
+            "facilitator_notes": active_mediation.facilitator_notes,
+            "agreement_terms": active_mediation.agreement_terms,
+            "follow_up_date": active_mediation.follow_up_date,
+            "status": active_mediation.status
+        }
+
+    agr_dict = None
+    if active_agreement:
+        agr_dict = {
+            "agreement_id": active_agreement.agreement_id,
+            "title": active_agreement.title,
+            "offender_commitments": active_agreement.offender_commitments,
+            "repair_actions": active_agreement.repair_actions,
+            "monitoring_frequency": active_agreement.monitoring_frequency,
+            "target_completion_date": active_agreement.target_completion_date,
+            "compliance_status": active_agreement.compliance_status,
+            "last_check_in": active_agreement.last_check_in,
+            "check_in_notes": active_agreement.check_in_notes
+        }
+
+    # Audit log
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="VIEW_CASE",
+        module="CASE_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Viewed case #{case_id} (Token: {rep.anonymous_token})"
+    )
+
+    return {
+        "case_id": case.case_id,
+        "report_id": rep.report_id,
+        "anonymous_token": rep.anonymous_token,
+        "school_id": school.school_id if school else 1,
+        "school_name": school.name if school else "General Campus",
+        "title": rep.title,
+        "description": rep.description,
+        "bullying_type": rep.bullying_type,
+        "location": rep.location,
+        "frequency": rep.frequency,
+        "date_of_incident": rep.date_of_incident,
+        "educational_level": rep.educational_level,
+        "report_status": rep.status,
+        "case_status": case.case_status,
+        "case_notes": case.case_notes,
+        "closure_summary": case.closure_summary,
+        "assigned_counselor_id": case.assigned_counselor_id,
+        "assigned_counselor_name": counselor_name,
+        "opened_at": case.opened_at,
+        "resolved_at": case.resolved_at,
+        "triage": triage,
+        "evidences": evidences,
+        "mediation": med_dict,
+        "agreement": agr_dict,
+        "messages": messages
+    }
+
+@router.put("/{case_id}/status")
+def update_case_status(
+    case_id: int,
+    status_update: CaseUpdateStatus,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    case = db.query(Case).filter(Case.case_id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case file not found")
+
+    old_status = case.case_status
+    case.case_status = status_update.case_status
+    case.report.status = status_update.case_status
+
+    if status_update.case_notes:
+        case.case_notes = (case.case_notes or "") + f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M')}] {status_update.case_notes}"
+    if status_update.closure_summary:
+        case.closure_summary = status_update.closure_summary
+
+    if status_update.case_status in ["RESOLVED", "CLOSED"]:
+        case.resolved_at = datetime.now(timezone.utc)
+
+    db.commit()
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="UPDATE_STATUS",
+        module="CASE_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Changed Case #{case_id} status from {old_status} to {status_update.case_status}"
+    )
+
+    return {"message": "Case status updated successfully", "case_status": case.case_status}
+
+@router.put("/{case_id}/assign")
+def assign_counselor_to_case(
+    case_id: int,
+    assign_req: AssignCounselorRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    case = db.query(Case).filter(Case.case_id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case file not found")
+
+    counselor = db.query(User).filter(User.user_id == assign_req.counselor_id).first()
+    if not counselor:
+        raise HTTPException(status_code=404, detail="Counselor not found")
+
+    case.assigned_counselor_id = counselor.user_id
+    if case.case_status == "PENDING":
+        case.case_status = "ACTIVE"
+        case.report.status = "ASSIGNED"
+
+    db.commit()
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="ASSIGN_COUNSELOR",
+        module="CASE_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Assigned Case #{case_id} to {counselor.first_name} {counselor.last_name}"
+    )
+
+    return {"message": f"Case #{case_id} successfully assigned to {counselor.first_name} {counselor.last_name}"}
+
+@router.post("/{case_id}/messages", response_model=CaseMessageOut)
+def send_counselor_message(
+    case_id: int,
+    msg_in: CaseMessageCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    case = db.query(Case).filter(Case.case_id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case file not found")
+
+    sender_title = f"{current_user.first_name} {current_user.last_name} ({current_user.role})"
+    msg = CaseMessage(
+        report_id=case.report_id,
+        sender_type="COUNSELOR",
+        sender_name=sender_title,
+        message_text=msg_in.message_text
+    )
+    db.add(msg)
+    db.commit()
+    db.refresh(msg)
+    return msg

@@ -1,0 +1,213 @@
+export type SeverityLevel = 'Low' | 'Moderate' | 'High' | 'Critical';
+export type BullyingType = 'Physical' | 'Verbal' | 'Cyber' | 'Social' | 'Sexual' | 'Other';
+export type IncidentFrequency = 'Once' | 'A few times' | 'Many times' | 'Ongoing';
+export type DepartmentType = 'K12_BasicEd' | 'College_OSA' | 'System_Admin' | 'All';
+export type CaseStatus = 'PENDING' | 'TRIAGED' | 'ASSIGNED' | 'ACTIVE' | 'PRE_CONFERENCE' | 'MEDIATION' | 'AGREEMENT_MONITORING' | 'RESOLVED' | 'CLOSED';
+export type UserRole = 'Student' | 'Counselor' | 'Admin';
+
+export interface School {
+  school_id: number;
+  name: string;
+  code: string;
+  address?: string;
+}
+
+export interface User {
+  user_id: number;
+  school_id?: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  role: 'Admin' | 'Counselor';
+  department: 'K12_BasicEd' | 'College_OSA' | 'System_Admin';
+  is_active: boolean;
+  created_at?: string;
+}
+
+export interface Persona {
+  user_id: number;
+  name: string;
+  email: string;
+  role: 'Admin' | 'Counselor' | 'Student';
+  department: string;
+  school_id?: number;
+}
+
+export interface AITriage {
+  analysis_id?: number;
+  report_id?: number;
+  severity_level: SeverityLevel;
+  threat_score: number;
+  sentiment_score: number;
+  text_analysis?: string;
+  image_analysis?: string;
+  categorization: string;
+  confidence_score: number;
+  routed_department: 'K12_BasicEd' | 'College_OSA';
+  reasoning?: string;
+  recommended_actions?: string;
+  timestamp?: string;
+}
+
+export interface Evidence {
+  evidence_id: number;
+  file_name: string;
+  file_path: string;
+  file_type: string;
+  file_size_kb: number;
+  exif_stripped: boolean;
+  metadata_summary?: string;
+  uploaded_at: string;
+}
+
+export interface CaseMessage {
+  message_id: number;
+  report_id: number;
+  sender_type: 'STUDENT' | 'COUNSELOR';
+  sender_name: string;
+  message_text: string;
+  created_at: string;
+}
+
+export interface MediationSession {
+  mediation_id?: number;
+  case_id: number;
+  pre_conference_done: boolean;
+  victim_readiness: number;
+  offender_accountability: number;
+  power_imbalance_safe: boolean;
+  voluntary_consent: boolean;
+  pre_conference_notes?: string;
+  conference_schedule?: string;
+  session_outcome: 'PENDING' | 'CONSENSUS_REACHED' | 'PARTIAL_AGREEMENT' | 'REFERRED_TO_DISCIPLINARY';
+  facilitator_notes?: string;
+  agreement_terms?: string;
+  follow_up_date?: string;
+  status: 'SCHEDULED' | 'COMPLETED' | 'POSTPONED' | 'CANCELLED';
+}
+
+export interface BehavioralAgreement {
+  agreement_id?: number;
+  case_id: number;
+  title: string;
+  offender_commitments: string;
+  repair_actions: string;
+  monitoring_frequency: string;
+  target_completion_date?: string;
+  compliance_status: 'IN_PROGRESS' | 'FULFILLED' | 'BREACHED';
+  last_check_in?: string;
+  check_in_notes?: string;
+}
+
+export interface CaseSummary {
+  case_id: number;
+  report_id: number;
+  anonymous_token: string;
+  title?: string;
+  description: string;
+  bullying_type: BullyingType;
+  location: string;
+  frequency: IncidentFrequency;
+  date_of_incident?: string;
+  educational_level: 'K12_BasicEd' | 'College_OSA';
+  case_status: CaseStatus;
+  report_status: string;
+  created_at: string;
+  opened_at?: string;
+  resolved_at?: string;
+  assigned_counselor_id?: number;
+  assigned_counselor_name?: string;
+  severity_level: SeverityLevel;
+  threat_score: number;
+  categorization: string;
+  routed_department: 'K12_BasicEd' | 'College_OSA';
+  has_evidence: boolean;
+  evidence_count: number;
+}
+
+export interface CaseDetail extends CaseSummary {
+  school_id: number;
+  school_name: string;
+  case_notes?: string;
+  closure_summary?: string;
+  triage?: AITriage;
+  evidences: Evidence[];
+  mediation?: MediationSession;
+  agreement?: BehavioralAgreement;
+  messages: CaseMessage[];
+}
+
+export interface TimelineStep {
+  step: number;
+  title: string;
+  description: string;
+  completed: boolean;
+  timestamp?: string | null;
+}
+
+export interface SupportHotline {
+  name: string;
+  number: string;
+  available: string;
+}
+
+export interface PublicReportStatus {
+  anonymous_token: string;
+  school_name: string;
+  bullying_type: BullyingType;
+  location: string;
+  frequency: IncidentFrequency;
+  date_of_incident?: string;
+  educational_level: string;
+  status: string;
+  created_at: string;
+  severity_level: SeverityLevel;
+  categorization: string;
+  routed_department: string;
+  assigned_counselor_name?: string;
+  case_status: string;
+  timeline: TimelineStep[];
+  messages: CaseMessage[];
+  support_hotlines: SupportHotline[];
+}
+
+export interface AnalyticsOverview {
+  total_reports: number;
+  pending_triage: number;
+  active_cases: number;
+  resolved_cases: number;
+  restorative_success_rate: number;
+  avg_response_hours: number;
+  critical_alerts_count: number;
+  severity_distribution: Record<SeverityLevel, number>;
+  bullying_type_distribution: Record<string, number>;
+  monthly_trends: Array<{
+    month: string;
+    reports: number;
+    resolved: number;
+    restorative_rate: number;
+  }>;
+  department_distribution: Record<string, number>;
+}
+
+export interface AuditLog {
+  log_id: number;
+  user_id?: number;
+  user_email?: string;
+  action: string;
+  module: string;
+  ip_address: string;
+  details?: string;
+  timestamp: string;
+}
+
+export interface ComplianceHistoryItem {
+  compliance_id: number;
+  school_id: number;
+  report_type: string;
+  report_period: string;
+  total_cases: number;
+  generated_at: string;
+  filename: string;
+  download_url: string;
+}

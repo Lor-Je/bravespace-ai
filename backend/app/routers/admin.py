@@ -1,0 +1,120 @@
+from datetime import datetime, timezone
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
+from sqlalchemy.orm import Session
+from app.database.connection import get_db
+from app.database.models import User, AuditLog, School
+from app.schemas.pydantic_models import UserCreate, UserUpdate, UserOut, AuditLogOut
+from app.routers.auth import get_current_user, require_admin
+from app.core.security import get_password_hash
+from app.services.audit_service import log_audit_event
+
+router = APIRouter(prefix="/admin", tags=["System Administration & Staff Management"])
+
+# --- Staff Management CRUD ---
+@router.get("/staff", response_model=List[UserOut])
+def list_staff(
+    department: Optional[str] = Query(None),
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    query = db.query(User)
+    if department and department != "All":
+        query = query.filter(User.department == department)
+    return query.order_by(User.created_at.desc()).all()
+
+@router.post("/staff", response_model=UserOut)
+def create_staff_account(
+    staff_in: UserCreate,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    existing = db.query(User).filter(User.email == staff_in.email).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A staff account with this email already exists."
+        )
+
+    new_user = User(
+        school_id=staff_in.school_id or 1,
+        first_name=staff_in.first_name,
+        last_name=staff_in.last_name,
+        email=staff_in.email,
+        password_hash=get_password_hash(staff_in.password),
+        role=staff_in.role,
+        department=staff_in.department,
+        is_active=True
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="CREATE_STAFF",
+        module="STAFF_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Created {new_user.role} account for {new_user.email} ({new_user.department})"
+    )
+
+    return new_user
+
+@router.put("/staff/{user_id}", response_model=UserOut)
+def update_staff_account(
+    user_id: int,
+    staff_update: UserUpdate,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(User.user_id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Staff user not found")
+
+    if staff_update.first_name:
+        user.first_name = staff_update.first_name
+    if staff_update.last_name:
+        user.last_name = staff_update.last_name
+    if staff_update.role:
+        user.role = staff_update.role
+    if staff_update.department:
+        user.department = staff_update.department
+    if staff_update.is_active is not None:
+        user.is_active = staff_update.is_active
+    if staff_update.password:
+        user.password_hash = get_password_hash(staff_update.password)
+
+    db.commit()
+    db.refresh(user)
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="UPDATE_STAFF",
+        module="STAFF_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Updated profile for staff member {user.email}"
+    )
+
+    return user
+
+# --- Audit Logs Viewer ---
+@router.get("/audit-logs", response_model=List[AuditLogOut])
+def get_audit_logs(
+    module: Optional[str] = Query(None),
+    limit: int = Query(50, le=200),
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    query = db.query(AuditLog)
+    if module and module != "All":
+        query = query.filter(AuditLog.module == module)
+    
+    return query.order_by(AuditLog.timestamp.desc()).limit(limit).all()
