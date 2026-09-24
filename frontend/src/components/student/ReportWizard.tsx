@@ -30,6 +30,27 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   const [dateOfIncident, setDateOfIncident] = useState(new Date().toISOString().slice(0, 10));
   const [educationalLevel, setEducationalLevel] = useState<'K12_BasicEd' | 'College_OSA'>('K12_BasicEd');
 
+  // AI-Guided Empathetic Interview states (Module 1.2)
+  const [useAiGuidedInterview, setUseAiGuidedInterview] = useState(false);
+  const [guideAnswers, setGuideAnswers] = useState({
+    q1_origin: '',
+    q2_involved: '',
+    q3_actions: '',
+    q4_safety: '',
+    q5_support: '',
+  });
+
+  const compileGuidedNarrative = (updatedAnswers: typeof guideAnswers) => {
+    const parts = [];
+    if (updatedAnswers.q1_origin.trim()) parts.push(`• How it began: ${updatedAnswers.q1_origin.trim()}`);
+    if (updatedAnswers.q2_involved.trim()) parts.push(`• Setting & individuals involved: ${updatedAnswers.q2_involved.trim()}`);
+    if (updatedAnswers.q3_actions.trim()) parts.push(`• Specific actions / language used: ${updatedAnswers.q3_actions.trim()}`);
+    if (updatedAnswers.q4_safety.trim()) parts.push(`• Current emotional & physical safety: ${updatedAnswers.q4_safety.trim()}`);
+    if (updatedAnswers.q5_support.trim()) parts.push(`• Desired resolution / counselor support: ${updatedAnswers.q5_support.trim()}`);
+    const compiled = parts.join('\n\n');
+    setDescription(compiled);
+  };
+
   // File upload states
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [uploadedEvidences, setUploadedEvidences] = useState<Evidence[]>([]);
@@ -351,12 +372,13 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
             <label className="block font-bold text-sm text-[var(--text-primary)] mb-2">
               1. Type of Bullying (DepEd RA 10627 Classifications)
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
               {[
                 { type: 'Verbal', label: 'Verbal Harassment', desc: 'Name-calling, insults, rumors', icon: MessageSquare },
                 { type: 'Physical', label: 'Physical Abuse', desc: 'Pushing, hitting, property damage', icon: Flame },
                 { type: 'Cyber', label: 'Cyberbullying', desc: 'Online harassment, leaks, fake GCs', icon: Globe },
                 { type: 'Social', label: 'Social Exclusion', desc: 'Ostracism, peer isolation', icon: UserX },
+                { type: 'Sexual', label: 'Sexual Harassment', desc: 'Catcalling, touch, Safe Spaces Act (RA 11313)', icon: ShieldAlert },
               ].map((item) => {
                 const Icon = item.icon;
                 const isSelected = bullyingType === item.type;
@@ -447,10 +469,134 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center justify-between mb-2">
               <label className="font-bold text-xs text-[var(--text-primary)]">
                 Detailed Incident Narrative <span className="text-rose-500">*</span>
               </label>
+
+              {/* Module 1.2: AI-Guided Interview Toggle */}
+              <button
+                type="button"
+                onClick={() => setUseAiGuidedInterview(!useAiGuidedInterview)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 btn-tactile ${
+                  useAiGuidedInterview
+                    ? 'bg-sky-600 text-white shadow-glow-sky'
+                    : 'bg-pro-surface hover:bg-pro-surfaceHover border border-pro-border text-sky-500'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {useAiGuidedInterview ? 'Switch to Standard Freeform' : 'Use AI-Guided Interview (Trauma-Informed)'}
+              </button>
+            </div>
+
+            {/* AI-Guided Interview Interactive Questionnaire */}
+            {useAiGuidedInterview && (
+              <div className="mb-4 p-5 rounded-2xl bg-sky-950/40 border border-sky-500/60 space-y-4 animate-scale-in">
+                <div className="flex items-start gap-3 pb-3 border-b border-sky-500/30">
+                  <HeartHandshake className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-display font-bold text-xs text-sky-200 uppercase tracking-wide">
+                      Trauma-Informed Guided Questionnaire (Module 1.2)
+                    </h4>
+                    <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
+                      Take your time. You are completely in control. Answer only what you feel safe sharing—our empathetic assistant will compile your answers into an actionable case narrative.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      1. How did the incident begin?
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Someone approached me during lunch break..."
+                      value={guideAnswers.q1_origin}
+                      onChange={(e) => {
+                        const updated = { ...guideAnswers, q1_origin: e.target.value };
+                        setGuideAnswers(updated);
+                        compileGuidedNarrative(updated);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl pro-input text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      2. Where did this happen, and who was present?
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Near the 3rd floor lockers, 3 classmates were nearby..."
+                      value={guideAnswers.q2_involved}
+                      onChange={(e) => {
+                        const updated = { ...guideAnswers, q2_involved: e.target.value };
+                        setGuideAnswers(updated);
+                        compileGuidedNarrative(updated);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl pro-input text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      3. What specific words, threats, or physical actions occurred?
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. They shouted insults, shoved me, and threatened online leaks..."
+                      value={guideAnswers.q3_actions}
+                      onChange={(e) => {
+                        const updated = { ...guideAnswers, q3_actions: e.target.value };
+                        setGuideAnswers(updated);
+                        compileGuidedNarrative(updated);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl pro-input text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      4. Are you in a safe space right now, and is this recurring?
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. I am in the library now, but they repeat this weekly..."
+                      value={guideAnswers.q4_safety}
+                      onChange={(e) => {
+                        const updated = { ...guideAnswers, q4_safety: e.target.value };
+                        setGuideAnswers(updated);
+                        compileGuidedNarrative(updated);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl pro-input text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      5. How would you like the guidance counselors to assist?
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. I want restorative mediation and protection from further contact..."
+                      value={guideAnswers.q5_support}
+                      onChange={(e) => {
+                        const updated = { ...guideAnswers, q5_support: e.target.value };
+                        setGuideAnswers(updated);
+                        compileGuidedNarrative(updated);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl pro-input text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11px] text-[var(--text-muted)] font-medium">
+                {useAiGuidedInterview ? 'Compiled Narrative (Editable):' : 'Write your narrative:'}
+              </span>
               <span className="text-[11px] text-[var(--text-muted)] font-mono">
                 {description.length} characters
               </span>

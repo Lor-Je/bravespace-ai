@@ -63,10 +63,42 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
   const criticalCount = cases.filter((c) => c.severity_level === 'Critical' || c.threat_score >= 80).length;
   const activeCount = cases.filter((c) => c.case_status !== 'RESOLVED').length;
   const resolvedCount = cases.filter((c) => c.case_status === 'RESOLVED').length;
+  const criticalIncident = cases.find((c) => c.severity_level === 'Critical' || c.threat_score >= 80);
 
   return (
     <div className="space-y-6 animate-fade-in">
       
+      {/* Module 3.6: Real-Time Incoming Notification Alert */}
+      {criticalIncident && (
+        <div className="p-4 rounded-2xl bg-rose-950/70 border border-rose-500 shadow-glow-rose flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-scale-in">
+          <div className="flex items-start sm:items-center gap-3">
+            <span className="flex h-3 w-3 rounded-full bg-rose-400 shadow-glow-rose animate-pulse shrink-0 mt-1 sm:mt-0" />
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-mono font-extrabold text-[10px] text-rose-200 bg-rose-900/90 px-2 py-0.5 rounded border border-rose-400">
+                  REAL-TIME ALERT (MODULE 3.6)
+                </span>
+                <span className="font-bold text-xs text-white">
+                  Incoming High-Priority Incident: {criticalIncident.anonymous_token}
+                </span>
+                <span className="text-[11px] font-mono text-rose-300">
+                  • Threat Index: {criticalIncident.threat_score}/100
+                </span>
+              </div>
+              <p className="text-xs text-rose-200/90 mt-1">
+                AI Triage classified as <strong>{criticalIncident.bullying_type} Bullying</strong>. Expedited counselor intake required under RA 10627.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => setSelectedCaseId(criticalIncident.case_id)}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs transition-all shadow-glow-rose self-start sm:self-center shrink-0 flex items-center gap-1.5 btn-tactile"
+          >
+            <Eye className="w-3.5 h-3.5" /> Inspect Incident Now
+          </button>
+        </div>
+      )}
+
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

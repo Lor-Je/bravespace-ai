@@ -229,4 +229,12 @@ export const api = {
     const q = module && module.toLowerCase() !== 'all' ? `?module=${module}&limit=${limit}` : `?limit=${limit}`;
     return request<AuditLog[]>(`/admin/audit-logs${q}`);
   },
+
+  // Module 6.6: Institutional System Settings
+  getSystemSettings: () => request<any>('/admin/settings'),
+  updateSystemSettings: (settings: any) => request<any>('/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
+  }),
 };
+

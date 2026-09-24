@@ -211,3 +211,16 @@ export interface ComplianceHistoryItem {
   filename: string;
   download_url: string;
 }
+
+export interface SystemSettings {
+  academic_year: string;
+  academic_term: string;
+  calendar_start_date: string;
+  calendar_end_date: string;
+  critical_alert_notifications: boolean;
+  counselor_email_alerts: boolean;
+  sms_hotline_relay: boolean;
+  sla_response_threshold_hours: number;
+  department_tags: string[];
+}
+

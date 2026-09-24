@@ -10,6 +10,7 @@ import { CaseQueue } from './components/counselor/CaseQueue';
 import { AnalyticsDashboard } from './components/admin/AnalyticsDashboard';
 import { StaffManagement } from './components/admin/StaffManagement';
 import { AuditLogViewer } from './components/admin/AuditLogViewer';
+import { SystemSettings } from './components/admin/SystemSettings';
 import { ShieldCheck, Lock, LogIn } from 'lucide-react';
 
 export function App() {
@@ -172,6 +173,10 @@ export function App() {
 
             {activeView === 'audit' && (
               <AuditLogViewer />
+            )}
+
+            {activeView === 'settings' && (
+              <SystemSettings />
             )}
           </>
         )}

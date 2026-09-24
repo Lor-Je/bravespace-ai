@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.database.models import User, AuditLog, School
-from app.schemas.pydantic_models import UserCreate, UserUpdate, UserOut, AuditLogOut
+from app.schemas.pydantic_models import UserCreate, UserUpdate, UserOut, AuditLogOut, SystemSettingsSchema
 from app.routers.auth import get_current_user, require_admin
 from app.core.security import get_password_hash
 from app.services.audit_service import log_audit_event
@@ -118,3 +118,48 @@ def get_audit_logs(
         query = query.filter(AuditLog.module == module)
     
     return query.order_by(AuditLog.timestamp.desc()).limit(limit).all()
+
+# --- Module 6.6: Institutional System Settings Configuration ---
+_system_settings = {
+    "academic_year": "SY 2025-2026",
+    "academic_term": "1st Semester",
+    "calendar_start_date": "2025-08-15",
+    "calendar_end_date": "2026-06-30",
+    "critical_alert_notifications": True,
+    "counselor_email_alerts": True,
+    "sms_hotline_relay": False,
+    "sla_response_threshold_hours": 4,
+    "department_tags": ["K12_BasicEd", "College_OSA", "Senior_High", "Maritime_College"]
+}
+
+@router.get("/settings", response_model=SystemSettingsSchema)
+def get_system_settings(
+    current_user: User = Depends(require_admin)
+):
+    """Module 6.6: Institutional configuration panel for adjusting school calendar dates, notification preferences, and department tags."""
+    return _system_settings
+
+@router.put("/settings", response_model=SystemSettingsSchema)
+def update_system_settings(
+    settings_in: SystemSettingsSchema,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """Module 6.6: Update system configuration with audit tracking."""
+    global _system_settings
+    _system_settings = settings_in.model_dump()
+    
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="UPDATE_SYSTEM_SETTINGS",
+        module="SYSTEM_ADMINISTRATION",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Updated institutional system settings: {settings_in.academic_year} ({settings_in.academic_term}), SLA threshold: {settings_in.sla_response_threshold_hours}h"
+    )
+    
+    return _system_settings
+

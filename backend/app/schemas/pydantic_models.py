@@ -236,3 +236,15 @@ class AnalyticsOverview(BaseModel):
     bullying_type_distribution: dict
     monthly_trends: List[dict]
     department_distribution: dict
+
+class SystemSettingsSchema(BaseModel):
+    academic_year: str = "SY 2025-2026"
+    academic_term: str = "1st Semester"
+    calendar_start_date: str = "2025-08-15"
+    calendar_end_date: str = "2026-06-30"
+    critical_alert_notifications: bool = True
+    counselor_email_alerts: bool = True
+    sms_hotline_relay: bool = False
+    sla_response_threshold_hours: int = 4
+    department_tags: List[str] = ["K12_BasicEd", "College_OSA", "Senior_High", "Maritime_College"]
+

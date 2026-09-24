@@ -4,7 +4,7 @@ import { PersonaSwitcher } from './PersonaSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 import {
   ShieldCheck, Shield, FileText, Search, Users, Activity,
-  HeartHandshake, LogOut, LayoutDashboard, Lock, LogIn, ChevronRight
+  HeartHandshake, LogOut, LayoutDashboard, Lock, LogIn, ChevronRight, Sliders
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -166,6 +166,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 >
                   <Activity className="w-4 h-4" /> Security Audit
+                </button>
+
+                <button
+                  onClick={() => onNavigate('settings')}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                    activeView === 'settings'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                  }`}
+                >
+                  <Sliders className="w-4 h-4" /> System Settings
                 </button>
               </>
             )}
