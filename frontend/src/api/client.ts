@@ -129,12 +129,13 @@ export const api = {
   },
 
   // Cases Management
-  listCases: (params?: { department?: string; severity?: string; status?: string; search?: string }) => {
+  listCases: (params?: { department?: string; severity?: string; status?: string; search?: string; tab?: string }) => {
     const query = new URLSearchParams();
     if (params?.department && params.department.toLowerCase() !== 'all') query.append('department', params.department);
     if (params?.severity && params.severity.toLowerCase() !== 'all') query.append('severity', params.severity);
     if (params?.status && params.status.toLowerCase() !== 'all') query.append('status', params.status);
     if (params?.search) query.append('search', params.search);
+    if (params?.tab) query.append('tab', params.tab);
     return request<CaseSummary[]>(`/cases?${query.toString()}`);
   },
 
@@ -142,6 +143,9 @@ export const api = {
   updateCaseStatus: (caseId: number, status: string, notes?: string, closureSummary?: string) => request<any>(`/cases/${caseId}/status`, {
     method: 'PUT',
     body: JSON.stringify({ case_status: status, case_notes: notes, closure_summary: closureSummary }),
+  }),
+  restoreQuarantine: (caseId: number) => request<any>(`/cases/${caseId}/restore-quarantine`, {
+    method: 'POST',
   }),
   dismissCase: (caseId: number, data: { dismissal_reason?: string; dismissal_notes?: string }) => request<any>(`/cases/${caseId}/dismiss`, {
     method: 'POST',

@@ -30,6 +30,22 @@ def run_schema_migrations():
                 conn.execute(text("ALTER TABLE ai_triage ADD COLUMN web_forensics_notes TEXT"))
             except Exception:
                 pass
+            try:
+                # Retroactively auto-quarantine any existing low-credibility troll reports
+                conn.execute(text("""
+                    UPDATE cases 
+                    SET case_status = 'QUARANTINED',
+                        case_notes = COALESCE(case_notes, '') || ' [AI Auto-Quarantine: Low credibility score]'
+                    WHERE case_id IN (
+                        SELECT c.case_id 
+                        FROM cases c 
+                        JOIN incident_reports r ON c.report_id = r.report_id 
+                        JOIN ai_triage t ON t.report_id = r.report_id 
+                        WHERE t.credibility_score < 30 AND c.case_status IN ('ACTIVE', 'PENDING')
+                    )
+                """))
+            except Exception:
+                pass
     except Exception as mig_err:
         print(f"Schema migration notice: {mig_err}")
 

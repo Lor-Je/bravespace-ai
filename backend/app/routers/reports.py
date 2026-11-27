@@ -125,12 +125,27 @@ def submit_anonymous_report(
         User.is_active == True
     ).first()
 
+    # Determine Initial Status (Auto-Quarantine low-credibility/troll reports)
+    credibility = triage_results.get("credibility_score", 85)
+    auth_verdict = triage_results.get("authenticity_assessment", "High Reliability")
+    is_quarantined = (credibility < 30) or (auth_verdict == "Suspected False / Malicious" and credibility < 40)
+
+    if is_quarantined:
+        initial_status = "QUARANTINED"
+        case_note_text = (
+            f"[AI Automated Spam Quarantine]: Isolated due to low credibility index ({credibility}/100, "
+            f"Verdict: {auth_verdict}). Flagged as potential troll/prank content. Preserved in compliance audit quarantine."
+        )
+    else:
+        initial_status = "ACTIVE" if designated_counselor else "PENDING"
+        case_note_text = f"Auto-routed to {triage_results['routed_department']}. AI Severity: {triage_results['severity_level']} (Threat Score {triage_results['threat_score']}/100)."
+
     # Create Case File
     case_file = Case(
         report_id=report.report_id,
         assigned_counselor_id=designated_counselor.user_id if designated_counselor else None,
-        case_status="ACTIVE" if designated_counselor else "PENDING",
-        case_notes=f"Auto-routed to {triage_results['routed_department']}. AI Severity: {triage_results['severity_level']} (Threat Score {triage_results['threat_score']}/100)."
+        case_status=initial_status,
+        case_notes=case_note_text
     )
     db.add(case_file)
 

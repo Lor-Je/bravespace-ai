@@ -2,7 +2,7 @@ export type SeverityLevel = 'Low' | 'Moderate' | 'High' | 'Critical';
 export type BullyingType = 'Physical' | 'Verbal' | 'Cyber' | 'Social' | 'Sexual' | 'Other';
 export type IncidentFrequency = 'Once' | 'A few times' | 'Many times' | 'Ongoing';
 export type DepartmentType = 'K12_BasicEd' | 'College_OSA' | 'System_Admin' | 'All';
-export type CaseStatus = 'PENDING' | 'TRIAGED' | 'ASSIGNED' | 'ACTIVE' | 'PRE_CONFERENCE' | 'MEDIATION' | 'AGREEMENT_MONITORING' | 'RESOLVED' | 'CLOSED' | 'DISMISSED';
+export type CaseStatus = 'PENDING' | 'TRIAGED' | 'ASSIGNED' | 'ACTIVE' | 'PRE_CONFERENCE' | 'MEDIATION' | 'AGREEMENT_MONITORING' | 'RESOLVED' | 'CLOSED' | 'DISMISSED' | 'QUARANTINED';
 export type UserRole = 'Student' | 'Counselor' | 'Admin';
 
 export interface School {

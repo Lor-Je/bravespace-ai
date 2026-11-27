@@ -20,13 +20,15 @@ def list_cases(
     department: Optional[str] = Query(None, description="K12_BasicEd, College_OSA, or All"),
     severity: Optional[str] = Query(None, description="Critical, High, Moderate, Low"),
     status_filter: Optional[str] = Query(None, alias="status"),
+    tab: Optional[str] = Query(None, description="'docket' or 'quarantine'"),
     search: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Retrieves filtered case queue prioritized by AI severity score.
-    Counselors by default see their department unless Admin or explicitly requested.
+    Counselors strictly see their department unless Admin or explicitly requested.
+    Low-credibility troll reports are quarantined to shield the active docket.
     """
     query = db.query(Case).join(IncidentReport).outerjoin(AITriage)
 
@@ -37,13 +39,18 @@ def list_cases(
     elif department and department != "All":
         query = query.filter(IncidentReport.educational_level == department)
 
+    # Quarantine vs Active Docket segregation
+    if tab == "quarantine" or status_filter == "QUARANTINED":
+        query = query.filter(Case.case_status == "QUARANTINED")
+    elif not status_filter or status_filter == "All":
+        # By default in active docket, exclude QUARANTINED so counselor is shielded from troll spam
+        query = query.filter(Case.case_status != "QUARANTINED")
+    elif status_filter and status_filter != "All":
+        query = query.filter(Case.case_status == status_filter)
+
     # Severity filtering
     if severity and severity != "All":
         query = query.filter(AITriage.severity_level == severity)
-
-    # Status filtering
-    if status_filter and status_filter != "All":
-        query = query.filter(Case.case_status == status_filter)
 
     # Search filter
     if search:
@@ -248,6 +255,39 @@ def update_case_status(
     )
 
     return {"message": "Case status updated successfully", "case_status": case.case_status}
+
+@router.post("/{case_id}/restore-quarantine")
+def restore_quarantined_case(
+    case_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Restores an auto-quarantined report back to the active counselor docket.
+    """
+    case = db.query(Case).filter(Case.case_id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case file not found.")
+
+    old_status = case.case_status
+    case.case_status = "ACTIVE"
+    timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    case.case_notes = (case.case_notes or "") + f"\n\n[{timestamp_str}] Restored from AI Spam Quarantine by Counselor {current_user.first_name} {current_user.last_name}."
+    db.commit()
+
+    # Audit log
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="RESTORE_QUARANTINE",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Restored Case #{case_id} from {old_status} back to ACTIVE docket."
+    )
+
+    return {"message": "Case restored to active docket successfully.", "case_id": case_id, "case_status": "ACTIVE"}
 
 @router.post("/{case_id}/dismiss")
 def dismiss_case(

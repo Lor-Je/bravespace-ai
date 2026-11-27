@@ -26,6 +26,11 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
   const [loading, setLoading] = useState(true);
   const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
 
+  // Docket Tab vs AI Spam Quarantine Tab
+  const [activeTab, setActiveTab] = useState<'docket' | 'quarantine'>('docket');
+  const [quarantineCount, setQuarantineCount] = useState<number>(0);
+  const [restoringCaseId, setRestoringCaseId] = useState<number | null>(null);
+
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -64,6 +69,18 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
     }
   };
 
+  const handleRestoreCase = async (caseId: number) => {
+    setRestoringCaseId(caseId);
+    try {
+      await api.restoreQuarantine(caseId);
+      await fetchCases();
+    } catch (err: any) {
+      alert(err.message || 'Failed to restore case from quarantine.');
+    } finally {
+      setRestoringCaseId(null);
+    }
+  };
+
   const fetchCases = async () => {
     setLoading(true);
     try {
@@ -72,8 +89,20 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
         department: effectiveDept,
         status: statusFilter,
         severity: severityFilter,
+        tab: activeTab,
       });
       setCases(data);
+
+      // Check quarantine count to display count badge on the tab
+      if (activeTab === 'docket') {
+        const qData = await api.listCases({
+          department: effectiveDept,
+          tab: 'quarantine',
+        });
+        setQuarantineCount(qData.length);
+      } else {
+        setQuarantineCount(data.length);
+      }
     } catch (err) {
       console.error('Failed to fetch cases', err);
     } finally {
@@ -83,7 +112,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
 
   useEffect(() => {
     fetchCases();
-  }, [statusFilter, severityFilter, departmentFilter]);
+  }, [statusFilter, severityFilter, departmentFilter, activeTab]);
 
   // Client-side search filtering
   const filteredCases = cases.filter((c) => {
@@ -97,16 +126,16 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
     );
   });
 
-  // Calculate clean stats
+  // Calculate clean stats (strictly excluding Quarantined items from active metrics)
   const totalCount = cases.length;
-  const criticalCount = cases.filter((c) => c.severity_level === 'Critical' || c.threat_score >= 80).length;
-  const activeCount = cases.filter((c) => c.case_status !== 'RESOLVED').length;
+  const criticalCount = cases.filter((c) => (c.severity_level === 'Critical' || c.threat_score >= 80) && c.case_status !== 'QUARANTINED').length;
+  const activeCount = cases.filter((c) => c.case_status !== 'RESOLVED' && c.case_status !== 'DISMISSED' && c.case_status !== 'QUARANTINED').length;
   const resolvedCount = cases.filter((c) => c.case_status === 'RESOLVED').length;
-  const criticalIncident = cases.find((c) => (c.severity_level === 'Critical' || c.threat_score >= 80) && c.case_status !== 'RESOLVED');
+  const criticalIncident = cases.find((c) => (c.severity_level === 'Critical' || c.threat_score >= 80) && c.case_status !== 'RESOLVED' && c.case_status !== 'DISMISSED' && c.case_status !== 'QUARANTINED');
 
   return (
     <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
-      
+
       {/* Calm High-Priority Incident Banner (Non-Intrusive) */}
       {criticalIncident && !dismissAlert && (
         <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-all">
@@ -148,8 +177,8 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
             <span className="text-xs font-semibold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
               {isCounselor
                 ? (currentUser?.department === 'K12_BasicEd'
-                    ? 'DepEd Child Protection Committee (K-12 Desk)'
-                    : 'College Office of Student Affairs (Restorative Desk)')
+                  ? 'DepEd Child Protection Committee (K-12 Desk)'
+                  : 'College Office of Student Affairs (Restorative Desk)')
                 : 'University System Administration Desk'}
             </span>
           </div>
@@ -159,8 +188,8 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {isCounselor
               ? (currentUser?.department === 'K12_BasicEd'
-                  ? 'Active K-12 Basic Education incidents, Child Protection Committee intake & restorative circles.'
-                  : 'Active Tertiary & College student affairs cases, restorative mediation & conduct compliance.')
+                ? 'Active K-12 Basic Education incidents, Child Protection Committee intake & restorative circles.'
+                : 'Active Tertiary & College student affairs cases, restorative mediation & conduct compliance.')
               : 'Confidential university-wide intake, AI triage classifications, and restorative resolution oversight.'}
           </p>
         </div>
@@ -215,6 +244,70 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
         </div>
       </div>
 
+      {/* Primary Intake Docket vs AI Spam Quarantine Tabs */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('docket')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+              activeTab === 'docket'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Active Intake Docket</span>
+            {activeTab === 'docket' && (
+              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-white/20 text-white">
+                {cases.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('quarantine')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+              activeTab === 'quarantine'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
+            <span>AI Spam Quarantine</span>
+            {quarantineCount > 0 && (
+              <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                activeTab === 'quarantine'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300 dark:border-amber-800'
+              }`}>
+                {quarantineCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <span className="text-[11px] text-slate-400">
+          {activeTab === 'docket'
+            ? 'Actionable student reports triaged by AI'
+            : 'Low-credibility submissions isolated under DepEd Order 40 audit archive'}
+        </span>
+      </div>
+
+      {/* Quarantine Informational Banner when on quarantine tab */}
+      {activeTab === 'quarantine' && (
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3 shadow-sm animate-fade-in">
+          <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <span className="font-bold text-sm block">AI Automated Quarantine Archive (Spam & Troll Isolation)</span>
+            <p className="text-[12px] text-amber-800 dark:text-amber-300 leading-relaxed font-medium">
+              Submissions with credibility scores below 30% (troll keywords, keyboard-mash nonsense, or internet stock photo evidence) are quarantined here automatically. This shields the active guidance docket from distraction while maintaining an immutable audit log under DepEd Order No. 40, s. 2012. Counselors can review or restore any submission if determined to be genuine.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Clean Filter & Search Bar */}
       <div className="p-3 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
         <div className="relative flex-1">
@@ -263,6 +356,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
             <option value="AGREEMENT_MONITORING">Agreement Monitoring</option>
             <option value="RESOLVED">Resolved</option>
             <option value="DISMISSED">Dismissed / False Report</option>
+            <option value="QUARANTINED">Quarantined / Spam</option>
           </select>
 
           <select
@@ -308,13 +402,12 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
                   </span>
                   <SeverityBadge severity={c.severity_level} threatScore={c.threat_score} size="sm" />
                   {c.credibility_score !== undefined && (
-                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded border font-medium ${
-                      c.credibility_score >= 75
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                        : c.credibility_score >= 50
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded border font-medium ${c.credibility_score >= 75
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : c.credibility_score >= 50
                         ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                         : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800 font-bold'
-                    }`}>
+                      }`}>
                       Credibility: {c.credibility_score}%
                     </span>
                   )}
@@ -342,6 +435,23 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
 
               {/* Status and Action Arrow */}
               <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                {/* Quarantine Restore Action */}
+                {c.case_status === 'QUARANTINED' && (
+                  <button
+                    type="button"
+                    disabled={restoringCaseId === c.case_id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRestoreCase(c.case_id);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/80 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98] btn-tactile disabled:opacity-50 shrink-0"
+                    title="Restore this report to active counselor docket"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>{restoringCaseId === c.case_id ? 'Restoring...' : 'Restore to Active'}</span>
+                  </button>
+                )}
+
                 {/* Mid to Low Credibility Quick Dismiss Button */}
                 {c.credibility_score !== undefined && c.credibility_score < 75 && c.case_status !== 'DISMISSED' && c.case_status !== 'RESOLVED' && (
                   <button
@@ -364,16 +474,17 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
                   </button>
                 )}
 
-                <span className={`text-xs font-mono font-medium px-2.5 py-1 rounded-md border ${
-                  c.case_status === 'RESOLVED'
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                    : c.case_status === 'DISMISSED'
+                <span className={`text-xs font-mono font-medium px-2.5 py-1 rounded-md border ${c.case_status === 'RESOLVED'
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                  : c.case_status === 'DISMISSED'
                     ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
+                    : c.case_status === 'QUARANTINED'
+                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold'
                     : c.case_status === 'AGREEMENT_MONITORING'
-                    ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                }`}>
-                  {c.case_status.replace(/_/g, ' ')}
+                      ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                  }`}>
+                  {c.case_status === 'QUARANTINED' ? 'AI QUARANTINED' : c.case_status.replace(/_/g, ' ')}
                 </span>
                 <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                   <ChevronRight className="w-4 h-4" />
