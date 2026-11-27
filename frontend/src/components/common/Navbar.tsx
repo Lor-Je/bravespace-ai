@@ -27,73 +27,69 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isStaffLoggedIn = currentUser !== null && currentRole !== 'Student';
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-pro-border bg-[var(--bg-nav)]/95 backdrop-blur-lg shadow-pro-sm transition-colors duration-200">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
           
           {/* Brand Logo */}
           <div
             onClick={() => onNavigate(isStaffLoggedIn ? (currentRole === 'Admin' ? 'analytics' : 'cases') : 'report')}
-            className="flex items-center gap-3 cursor-pointer group shrink-0 btn-tactile"
+            className="flex items-center gap-2.5 cursor-pointer group shrink-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-sky-700 flex items-center justify-center text-white font-bold shadow-glow-sky border border-sky-400/40">
-              <ShieldCheck className="w-5 h-5" />
+            <div className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold shadow-sm">
+              <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5 leading-none">
-                <span className="font-display font-extrabold text-base tracking-tight text-[var(--text-primary)] group-hover:text-sky-500 transition-colors">
+              <div className="flex items-center gap-1 leading-none">
+                <span className="font-bold text-sm tracking-tight text-slate-900 dark:text-white">
                   BraveSpace
                 </span>
-                <span className="font-display font-extrabold text-base text-sky-500">
+                <span className="font-bold text-sm text-sky-600 dark:text-sky-400">
                   AI
                 </span>
               </div>
-              <div className="text-[11px] text-[var(--text-muted)] font-semibold tracking-wide flex items-center gap-1.5 mt-0.5">
-                <span className="text-[var(--text-primary)] font-bold">University of Cebu</span>
-                <span>•</span>
-                <span className="text-emerald-500 font-bold">
-                  {isStaffLoggedIn ? 'Guidance & Admin' : 'Anonymous Intake'}
-                </span>
+              <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-wide mt-0.5">
+                University of Cebu
               </div>
             </div>
           </div>
 
-          {/* Navigation Links based on Login State */}
-          <nav className="hidden md:flex items-center gap-1.5 bg-pro-card p-1 rounded-xl border border-pro-border">
+          {/* Clean Navigation Links based on Login State */}
+          <nav className="hidden md:flex items-center gap-1 bg-slate-100/70 dark:bg-slate-800/60 p-1 rounded-lg text-xs font-medium">
             {!isStaffLoggedIn ? (
               /* Public Student Links */
               <>
                 <button
                   onClick={() => onNavigate('report')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'report'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Shield className="w-4 h-4" /> Submit Incident Intake
+                  <Shield className="w-3.5 h-3.5 text-sky-500" /> Anonymous Report
                 </button>
 
                 <button
                   onClick={() => onNavigate('tracker')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'tracker'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Search className="w-4 h-4" /> Track Case Token
+                  <Search className="w-3.5 h-3.5 text-sky-500" /> Track Case Token
                 </button>
 
                 <button
                   onClick={() => onNavigate('hotlines')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'hotlines'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <HeartHandshake className="w-4 h-4" /> Emergency Hotlines
+                  <HeartHandshake className="w-3.5 h-3.5 text-rose-500" /> Support Resources
                 </button>
               </>
             ) : currentRole === 'Counselor' ? (
@@ -101,24 +97,24 @@ export const Navbar: React.FC<NavbarProps> = ({
               <>
                 <button
                   onClick={() => onNavigate('cases')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'cases'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <LayoutDashboard className="w-4 h-4" /> Case Priority Queue
+                  <LayoutDashboard className="w-3.5 h-3.5 text-sky-500" /> Case Docket
                 </button>
 
                 <button
                   onClick={() => onNavigate('analytics')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'analytics'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Activity className="w-4 h-4" /> Department Analytics
+                  <Activity className="w-3.5 h-3.5 text-emerald-500" /> Telemetry & Analytics
                 </button>
               </>
             ) : (
@@ -126,77 +122,77 @@ export const Navbar: React.FC<NavbarProps> = ({
               <>
                 <button
                   onClick={() => onNavigate('analytics')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'analytics'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <LayoutDashboard className="w-4 h-4" /> Executive Analytics
+                  <Activity className="w-3.5 h-3.5 text-sky-500" /> Analytics
                 </button>
 
                 <button
                   onClick={() => onNavigate('cases')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'cases'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Shield className="w-4 h-4" /> All Campus Cases
+                  <LayoutDashboard className="w-3.5 h-3.5 text-sky-500" /> All Cases
                 </button>
 
                 <button
                   onClick={() => onNavigate('staff')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'staff'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Users className="w-4 h-4" /> Staff Management
+                  <Users className="w-3.5 h-3.5 text-sky-500" /> Staff
                 </button>
 
                 <button
                   onClick={() => onNavigate('audit')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'audit'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Activity className="w-4 h-4" /> Security Audit
+                  <FileText className="w-3.5 h-3.5 text-sky-500" /> Audit Log
                 </button>
 
                 <button
                   onClick={() => onNavigate('settings')}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'settings'
-                      ? 'bg-sky-600 text-white shadow-sm'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-pro-surface'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Sliders className="w-4 h-4" /> System Settings
+                  <Sliders className="w-3.5 h-3.5 text-sky-500" /> Settings
                 </button>
               </>
             )}
           </nav>
 
-          {/* Right Action: Theme Toggle + Staff Login Button vs Authenticated Profile */}
-          <div className="flex items-center gap-2.5">
+          {/* Right Action: Theme Toggle + Staff Login vs Profile */}
+          <div className="flex items-center gap-2">
             <ThemeToggle />
 
             {!isStaffLoggedIn ? (
               <button
                 onClick={() => onNavigate('staff-login')}
-                className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-pro-sm btn-tactile ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 ${
                   activeView === 'staff-login'
-                    ? 'bg-sky-600 text-white shadow-glow-sky'
-                    : 'bg-pro-surface hover:bg-pro-surfaceHover border border-pro-border text-[var(--text-primary)] hover:border-sky-400'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
                 }`}
               >
-                <LogIn className="w-4 h-4 text-sky-500" />
-                <span className="hidden sm:inline">Staff & Counselor Login</span>
+                <LogIn className="w-3.5 h-3.5 text-sky-500" />
+                <span className="hidden sm:inline">Counselor Portal</span>
                 <span className="sm:hidden">Login</span>
               </button>
             ) : (
@@ -209,8 +205,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                 <button
                   onClick={onLogout}
-                  className="px-3 py-1.5 rounded-lg bg-pro-surface hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] border border-pro-border hover:border-rose-500 text-xs font-bold transition-all flex items-center gap-1.5 btn-tactile"
-                  title="Sign out to Public Student Sanctuary"
+                  className="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium transition-colors flex items-center gap-1"
+                  title="Sign Out"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Sign Out</span>
@@ -221,40 +217,40 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Mobile Secondary Navigation */}
-      <div className="md:hidden flex items-center justify-around py-2.5 border-t border-pro-border bg-pro-card text-xs font-bold">
+      {/* Mobile Navigation */}
+      <div className="md:hidden flex items-center justify-around py-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium">
         {!isStaffLoggedIn ? (
           <>
             <button
               onClick={() => onNavigate('report')}
-              className={`flex flex-col items-center gap-1 btn-tactile ${activeView === 'report' ? 'text-sky-500 font-extrabold' : 'text-[var(--text-muted)]'}`}
+              className={`flex flex-col items-center gap-0.5 ${activeView === 'report' ? 'text-sky-600 font-semibold' : 'text-slate-400'}`}
             >
               <Shield className="w-4 h-4" /> Report
             </button>
             <button
               onClick={() => onNavigate('tracker')}
-              className={`flex flex-col items-center gap-1 btn-tactile ${activeView === 'tracker' ? 'text-sky-500 font-extrabold' : 'text-[var(--text-muted)]'}`}
+              className={`flex flex-col items-center gap-0.5 ${activeView === 'tracker' ? 'text-sky-600 font-semibold' : 'text-slate-400'}`}
             >
               <Search className="w-4 h-4" /> Track
             </button>
             <button
               onClick={() => onNavigate('hotlines')}
-              className={`flex flex-col items-center gap-1 btn-tactile ${activeView === 'hotlines' ? 'text-sky-500 font-extrabold' : 'text-[var(--text-muted)]'}`}
+              className={`flex flex-col items-center gap-0.5 ${activeView === 'hotlines' ? 'text-sky-600 font-semibold' : 'text-slate-400'}`}
             >
-              <HeartHandshake className="w-4 h-4" /> Hotlines
+              <HeartHandshake className="w-4 h-4" /> Support
             </button>
           </>
         ) : (
           <>
             <button
               onClick={() => onNavigate('cases')}
-              className={`flex flex-col items-center gap-1 btn-tactile ${activeView === 'cases' ? 'text-sky-500 font-extrabold' : 'text-[var(--text-muted)]'}`}
+              className={`flex flex-col items-center gap-0.5 ${activeView === 'cases' ? 'text-sky-600 font-semibold' : 'text-slate-400'}`}
             >
               <LayoutDashboard className="w-4 h-4" /> Cases
             </button>
             <button
               onClick={() => onNavigate('analytics')}
-              className={`flex flex-col items-center gap-1 btn-tactile ${activeView === 'analytics' ? 'text-sky-500 font-extrabold' : 'text-[var(--text-muted)]'}`}
+              className={`flex flex-col items-center gap-0.5 ${activeView === 'analytics' ? 'text-sky-600 font-semibold' : 'text-slate-400'}`}
             >
               <Activity className="w-4 h-4" /> Analytics
             </button>

@@ -1,6 +1,6 @@
 import {
   User, Persona, CaseSummary, CaseDetail, PublicReportStatus,
-  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School
+  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview
 } from '../types';
 
 const API_BASE = '/api/v1';
@@ -94,6 +94,16 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ sender_type: 'STUDENT', message_text: messageText }),
   }),
+  revealIdentity: (token: string, data: {
+    revealed_name: string;
+    revealed_grade_section: string;
+    revealed_contact?: string;
+    preferred_contact_method: string;
+    revealed_notes?: string;
+  }) => request<any>(`/reports/status/${encodeURIComponent(token)}/reveal-identity`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
 
   // Evidence Upload & Stripping
   uploadEvidence: async (file: File, reportId = 0) => {
@@ -133,6 +143,10 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify({ case_status: status, case_notes: notes, closure_summary: closureSummary }),
   }),
+  dismissCase: (caseId: number, data: { dismissal_reason?: string; dismissal_notes?: string }) => request<any>(`/cases/${caseId}/dismiss`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
   assignCounselor: (caseId: number, counselorId: number) => request<any>(`/cases/${caseId}/assign`, {
     method: 'PUT',
     body: JSON.stringify({ counselor_id: counselorId }),
@@ -140,6 +154,27 @@ export const api = {
   sendCounselorMessage: (caseId: number, messageText: string) => request<any>(`/cases/${caseId}/messages`, {
     method: 'POST',
     body: JSON.stringify({ sender_type: 'COUNSELOR', message_text: messageText }),
+  }),
+  toggleAiChat: (caseId: number, targetActive?: boolean) => {
+    const url = targetActive !== undefined ? `/cases/${caseId}/toggle-ai-chat?target_active=${targetActive}` : `/cases/${caseId}/toggle-ai-chat`;
+    return request<any>(url, { method: 'POST' });
+  },
+  commitToCase: (caseId: number, data: {
+    staff_commitment_notes: string;
+    initial_sla?: string;
+    primary_lead_desk?: string;
+    notify_student?: boolean;
+  }) => request<any>(`/cases/${caseId}/commit`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  dispatchCSU: (caseId: number, data: {
+    csu_dispatched: boolean;
+    csu_dispatch_notes: string;
+    campus_hotspots?: string;
+  }) => request<any>(`/cases/${caseId}/dispatch-csu`, {
+    method: 'POST',
+    body: JSON.stringify(data),
   }),
 
   // Restorative Justice
@@ -209,6 +244,8 @@ export const api = {
     method: 'POST',
     body: JSON.stringify(data),
   }),
+
+  getCompliancePreview: (caseId: number) => request<ComplianceReportPreview>(`/compliance/preview/${caseId}`),
 
   listComplianceHistory: () => request<ComplianceHistoryItem[]>('/compliance/history'),
 

@@ -24,13 +24,15 @@ def rerun_triage_analysis(
         raise HTTPException(status_code=404, detail="Incident report not found")
 
     has_image = len(report.evidences) > 0
+    image_paths = [str(ev.file_path) for ev in report.evidences if ev.file_path]
     triage_result = analyze_incident_report(
         description=report.description,
         bullying_type=report.bullying_type,
         location=report.location,
         frequency=report.frequency,
         educational_level=report.educational_level,
-        has_image_evidence=has_image
+        has_image_evidence=has_image,
+        image_paths=image_paths
     )
 
     triage = report.ai_triage

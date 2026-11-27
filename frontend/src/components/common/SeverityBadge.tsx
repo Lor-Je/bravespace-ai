@@ -17,46 +17,41 @@ export const SeverityBadge: React.FC<SeverityBadgeProps> = ({
 }) => {
   const normSeverity = severity || 'Moderate';
 
-  let badgeStyle = 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-600';
-  let dotStyle = 'bg-slate-400 dark:bg-slate-300';
-  let IconComponent = Info;
+  let badgeStyle = 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+  let dotStyle = 'bg-slate-400';
 
   switch (normSeverity) {
     case 'Critical':
-      badgeStyle = 'bg-rose-100 dark:bg-rose-950/90 text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-500/80 shadow-glow-rose';
-      dotStyle = 'bg-rose-500 dark:bg-rose-400 animate-pulse';
-      IconComponent = ShieldAlert;
+      badgeStyle = 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800';
+      dotStyle = 'bg-rose-500';
       break;
     case 'High':
-      badgeStyle = 'bg-amber-100 dark:bg-amber-950/90 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-500/80 shadow-glow-amber';
-      dotStyle = 'bg-amber-500 dark:bg-amber-400';
-      IconComponent = AlertTriangle;
+      badgeStyle = 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800';
+      dotStyle = 'bg-amber-500';
       break;
     case 'Moderate':
-      badgeStyle = 'bg-yellow-100 dark:bg-yellow-950/80 text-yellow-800 dark:text-yellow-100 border-yellow-300 dark:border-yellow-500/80';
-      dotStyle = 'bg-yellow-500 dark:bg-yellow-400';
-      IconComponent = AlertCircle;
+      badgeStyle = 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800';
+      dotStyle = 'bg-sky-500';
       break;
     case 'Low':
-      badgeStyle = 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-500/80 shadow-glow-emerald';
-      dotStyle = 'bg-emerald-500 dark:bg-emerald-400';
-      IconComponent = Info;
+      badgeStyle = 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+      dotStyle = 'bg-emerald-500';
       break;
   }
 
   const sizeStyles = {
-    sm: 'text-[11px] px-2.5 py-0.5 font-bold',
-    md: 'text-xs px-3 py-1 font-bold',
-    lg: 'text-xs px-3.5 py-1.5 font-extrabold',
+    sm: 'text-[11px] px-2 py-0.5 font-medium',
+    md: 'text-xs px-2.5 py-1 font-medium',
+    lg: 'text-xs px-3 py-1 font-semibold',
   };
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border ${badgeStyle} ${sizeStyles[size]} transition-all`}>
-      <span className={`w-2 h-2 rounded-full ${dotStyle} shrink-0`} />
-      <span className="tracking-wide">{normSeverity}</span>
+    <span className={`inline-flex items-center gap-1.5 rounded-md border ${badgeStyle} ${sizeStyles[size]} transition-colors`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${dotStyle} shrink-0`} />
+      <span>{normSeverity}</span>
       {threatScore !== undefined && (
-        <span className="text-[10px] font-mono opacity-90 font-semibold ml-0.5">
-          ({threatScore}/100)
+        <span className="text-[10px] font-mono opacity-80 ml-0.5">
+          ({threatScore})
         </span>
       )}
     </span>

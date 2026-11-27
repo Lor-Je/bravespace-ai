@@ -2,38 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-main: #080D1A;
-  --bg-nav: #080D1A;
-  --bg-subbanner: #0B1324;
-  --bg-footer: #050811;
-  --bg-card: #111A2E;
-  --bg-card-elevated: #16223B;
-  --bg-card-highlight: #1C2B4B;
-  --bg-surface: #1A2844;
-  --bg-surface-hover: #233458;
-  --border-color: #243556;
-  --border-color-strong: #2E436D;
-  --text-primary: #FFFFFF;
-  --text-secondary: #E2E8F0;
-  --text-muted: #94A3B8;
-  --input-bg: #141E34;
-  --input-border: #2C3F65;
-  --input-text: #FFFFFF;
-  --input-placeholder: #64748B;
-  --modal-bg: rgba(0, 0, 0, 0.85);
-}
-
+:root,
 html.light {
   --bg-main: #F8FAFC;
-  --bg-nav: #FFFFFF;
+  --bg-nav: rgba(255, 255, 255, 0.96);
   --bg-subbanner: #F1F5F9;
   --bg-footer: #FFFFFF;
   --bg-card: #FFFFFF;
   --bg-card-elevated: #FFFFFF;
-  --bg-card-highlight: #F8FAFC;
-  --bg-surface: #F1F5F9;
-  --bg-surface-hover: #E2E8F0;
+  --bg-card-highlight: #F1F5F9;
+  --bg-surface: #F8FAFC;
+  --bg-surface-hover: #F1F5F9;
   --border-color: #E2E8F0;
   --border-color-strong: #CBD5E1;
   --text-primary: #0F172A;
@@ -43,7 +22,29 @@ html.light {
   --input-border: #CBD5E1;
   --input-text: #0F172A;
   --input-placeholder: #94A3B8;
-  --modal-bg: rgba(15, 23, 42, 0.65);
+  --modal-bg: rgba(15, 23, 42, 0.4);
+}
+
+html.dark {
+  --bg-main: #0B0F19;
+  --bg-nav: rgba(11, 15, 25, 0.95);
+  --bg-subbanner: #111827;
+  --bg-footer: #090D16;
+  --bg-card: #111827;
+  --bg-card-elevated: #161F33;
+  --bg-card-highlight: #1E293B;
+  --bg-surface: #1F2937;
+  --bg-surface-hover: #334155;
+  --border-color: #1F293D;
+  --border-color-strong: #334155;
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #64748B;
+  --input-bg: #111827;
+  --input-border: #1F293D;
+  --input-text: #F8FAFC;
+  --input-placeholder: #475569;
+  --modal-bg: rgba(0, 0, 0, 0.75);
 }
 
 @layer base {
@@ -54,25 +55,13 @@ html.light {
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-image: 
-      radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.07) 0%, transparent 65%),
-      linear-gradient(to bottom, rgba(17, 26, 46, 0.5), transparent);
-    background-attachment: fixed;
     transition: background-color 0.2s ease, color 0.2s ease;
   }
 
-  html.light body {
-    background-color: #F8FAFC;
-    color: #334155;
-    background-image: 
-      radial-gradient(ellipse at 50% 0%, rgba(2, 132, 199, 0.08) 0%, transparent 65%),
-      linear-gradient(to bottom, rgba(248, 250, 252, 0.9), transparent);
-  }
-
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
-    letter-spacing: -0.025em;
-    font-weight: 700;
+    font-family: 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+    font-weight: 600;
     color: var(--text-primary);
   }
 }
@@ -84,7 +73,7 @@ html.light {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-main);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -93,41 +82,30 @@ html.light {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #38BDF8;
+  background: #0284C7;
 }
 
 /* Card Classes */
 .pro-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.08), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
-}
-
-html:not(.light) .pro-card {
-  box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.4), 0 1px 3px -1px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
 }
 
 .pro-card-elevated {
   background-color: var(--bg-card-elevated);
   border: 1px solid var(--border-color-strong);
-  box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.06), 0 2px 6px -2px rgba(0, 0, 0, 0.04);
-}
-
-html:not(.light) .pro-card-elevated {
-  box-shadow: 0 8px 24px -3px rgba(0, 0, 0, 0.5), 0 3px 8px -2px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
 }
 
 .pro-card-interactive {
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.15s ease-out;
 }
 
 .pro-card-interactive:hover {
   transform: translateY(-2px);
-  border-color: #38BDF8;
-}
-
-.pro-card-interactive:active {
-  transform: scale(0.99);
+  border-color: #0284C7;
+  box-shadow: 0 8px 20px -4px rgba(2, 132, 199, 0.1);
 }
 
 /* Inputs */
@@ -142,14 +120,7 @@ html:not(.light) .pro-card-elevated {
 .pro-input:focus {
   outline: none;
   border-color: #0284C7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25);
-  background-color: var(--input-bg);
-}
-
-html:not(.light) .pro-input:focus {
-  border-color: #38BDF8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
-  background-color: #18243E;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
 }
 
 .pro-input::placeholder {
@@ -162,9 +133,81 @@ html:not(.light) .pro-input:focus {
 }
 
 .btn-tactile:hover {
+  opacity: 0.95;
   transform: translateY(-1px);
 }
 
 .btn-tactile:active {
-  transform: scale(0.96);
+  transform: translateY(0) scale(0.97);
+}
+
+/* Typing Indicator Animation */
+@keyframes typingDot {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.3;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.animate-typing-1 {
+  animation: typingDot 1.2s infinite ease-in-out;
+  animation-delay: 0s;
+}
+
+.animate-typing-2 {
+  animation: typingDot 1.2s infinite ease-in-out;
+  animation-delay: 0.2s;
+}
+
+.animate-typing-3 {
+  animation: typingDot 1.2s infinite ease-in-out;
+  animation-delay: 0.4s;
+}
+
+/* Cursor Blink */
+@keyframes cursorBlink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.animate-cursor {
+  animation: cursorBlink 0.85s infinite ease-in-out;
+}
+
+/* Smooth Pop-up Modal & Backdrop Animations */
+@keyframes modalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.93) translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes backdropFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-backdrop {
+  animation: backdropFade 0.22s ease-out forwards;
 }

@@ -8,6 +8,32 @@ from app.routers import auth, reports, cases, triage, restorative, compliance, a
 
 # Initialize DB tables and seed data
 Base.metadata.create_all(bind=engine)
+
+# Ensure schema migrations for existing SQLite databases
+def run_schema_migrations():
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            try:
+                conn.execute(text("ALTER TABLE ai_triage ADD COLUMN credibility_score INTEGER DEFAULT 85"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE ai_triage ADD COLUMN authenticity_assessment VARCHAR(100) DEFAULT 'High Reliability'"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE ai_triage ADD COLUMN image_authenticity VARCHAR(50) DEFAULT 'AUTHENTIC_CAPTURE'"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE ai_triage ADD COLUMN web_forensics_notes TEXT"))
+            except Exception:
+                pass
+    except Exception as mig_err:
+        print(f"Schema migration notice: {mig_err}")
+
+run_schema_migrations()
 try:
     seed_database()
 except Exception as e:

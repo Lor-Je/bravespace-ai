@@ -1,21 +1,27 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
-import { CaseSummary } from '../../types';
+import { CaseSummary, User } from '../../types';
 import { SeverityBadge } from '../common/SeverityBadge';
 import { CaseDetailModal } from './CaseDetailModal';
 import {
   Search, Filter, Clock, Eye, AlertTriangle, CheckCircle2,
-  RefreshCw, School, Shield, User, ArrowUpRight, Sparkles,
-  Inbox, FileText, ChevronRight
+  RefreshCw, School, Shield, User as UserIcon, ArrowUpRight, Sparkles,
+  Inbox, FileText, ChevronRight, X, ShieldAlert
 } from 'lucide-react';
 
 interface CaseQueueProps {
   initialDepartment?: string;
+  currentUser?: User | null;
 }
 
 export const CaseQueue: React.FC<CaseQueueProps> = ({
   initialDepartment = 'All',
+  currentUser,
 }) => {
+  const isCounselor = currentUser?.role === 'Counselor';
+  const defaultDept = isCounselor ? (currentUser.department || 'K12_BasicEd') : initialDepartment;
+
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
@@ -24,13 +30,46 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [severityFilter, setSeverityFilter] = useState('ALL');
-  const [departmentFilter, setDepartmentFilter] = useState(initialDepartment);
+  const [departmentFilter, setDepartmentFilter] = useState(defaultDept);
+  const [dismissAlert, setDismissAlert] = useState(false);
+
+  // Sync department filter if currentUser or initialDepartment changes
+  useEffect(() => {
+    const targetDept = isCounselor ? (currentUser?.department || 'K12_BasicEd') : initialDepartment;
+    setDepartmentFilter(targetDept);
+  }, [currentUser?.user_id, currentUser?.department, initialDepartment, isCounselor]);
+
+  // Quick Dismiss Modal State for Mid/Low Credibility Reports
+  const [caseToDismiss, setCaseToDismiss] = useState<CaseSummary | null>(null);
+  const [dismissalReason, setDismissalReason] = useState('Prank / Troll Submission');
+  const [dismissalNotes, setDismissalNotes] = useState('');
+  const [dismissing, setDismissing] = useState(false);
+
+  const handleQuickDismiss = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!caseToDismiss) return;
+    setDismissing(true);
+    try {
+      await api.dismissCase(caseToDismiss.case_id, {
+        dismissal_reason: dismissalReason,
+        dismissal_notes: dismissalNotes.trim() || `Quick dismissed from case docket. (AI Credibility: ${caseToDismiss.credibility_score ?? 'N/A'}%)`,
+      });
+      setCaseToDismiss(null);
+      setDismissalNotes('');
+      await fetchCases();
+    } catch (err: any) {
+      alert(err.message || 'Failed to dismiss case.');
+    } finally {
+      setDismissing(false);
+    }
+  };
 
   const fetchCases = async () => {
     setLoading(true);
     try {
+      const effectiveDept = isCounselor ? (currentUser?.department || 'K12_BasicEd') : departmentFilter;
       const data = await api.listCases({
-        department: departmentFilter,
+        department: effectiveDept,
         status: statusFilter,
         severity: severityFilter,
       });
@@ -58,141 +97,163 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
     );
   });
 
-  // Calculate high-contrast stats
+  // Calculate clean stats
   const totalCount = cases.length;
   const criticalCount = cases.filter((c) => c.severity_level === 'Critical' || c.threat_score >= 80).length;
   const activeCount = cases.filter((c) => c.case_status !== 'RESOLVED').length;
   const resolvedCount = cases.filter((c) => c.case_status === 'RESOLVED').length;
-  const criticalIncident = cases.find((c) => c.severity_level === 'Critical' || c.threat_score >= 80);
+  const criticalIncident = cases.find((c) => (c.severity_level === 'Critical' || c.threat_score >= 80) && c.case_status !== 'RESOLVED');
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
       
-      {/* Module 3.6: Real-Time Incoming Notification Alert */}
-      {criticalIncident && (
-        <div className="p-4 rounded-2xl bg-rose-950/70 border border-rose-500 shadow-glow-rose flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-scale-in">
-          <div className="flex items-start sm:items-center gap-3">
-            <span className="flex h-3 w-3 rounded-full bg-rose-400 shadow-glow-rose animate-pulse shrink-0 mt-1 sm:mt-0" />
+      {/* Calm High-Priority Incident Banner (Non-Intrusive) */}
+      {criticalIncident && !dismissAlert && (
+        <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs transition-all">
+          <div className="flex items-center gap-3">
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono font-extrabold text-[10px] text-rose-200 bg-rose-900/90 px-2 py-0.5 rounded border border-rose-400">
-                  REAL-TIME ALERT (MODULE 3.6)
-                </span>
-                <span className="font-bold text-xs text-white">
-                  Incoming High-Priority Incident: {criticalIncident.anonymous_token}
-                </span>
-                <span className="text-[11px] font-mono text-rose-300">
-                  • Threat Index: {criticalIncident.threat_score}/100
-                </span>
+              <div className="font-semibold text-rose-900 dark:text-rose-200 flex items-center gap-2">
+                <span>Priority Incident Awaiting Review:</span>
+                <span className="font-mono font-bold">{criticalIncident.anonymous_token}</span>
+                <span className="text-[11px] text-rose-600 dark:text-rose-400">({criticalIncident.bullying_type} Bullying)</span>
               </div>
-              <p className="text-xs text-rose-200/90 mt-1">
-                AI Triage classified as <strong>{criticalIncident.bullying_type} Bullying</strong>. Expedited counselor intake required under RA 10627.
+              <p className="text-rose-700 dark:text-rose-300 text-[11px] mt-0.5">
+                Threat score {criticalIncident.threat_score}/100. Expedited counselor intake recommended under RA 10627.
               </p>
             </div>
           </div>
-          <button
-            onClick={() => setSelectedCaseId(criticalIncident.case_id)}
-            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs transition-all shadow-glow-rose self-start sm:self-center shrink-0 flex items-center gap-1.5 btn-tactile"
-          >
-            <Eye className="w-3.5 h-3.5" /> Inspect Incident Now
-          </button>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+            <button
+              onClick={() => setSelectedCaseId(criticalIncident.case_id)}
+              className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+            >
+              <Eye className="w-3.5 h-3.5" /> Open File
+            </button>
+            <button
+              onClick={() => setDismissAlert(true)}
+              className="p-1.5 rounded-lg text-rose-400 hover:text-rose-600 dark:hover:text-rose-200 transition-colors"
+              title="Dismiss banner"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Top Header */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="p-1.5 rounded-lg bg-sky-950 text-sky-300 border border-sky-500 shadow-glow-sky">
-              <Inbox className="w-4 h-4 text-sky-400" />
-            </span>
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-400">
-              Guidance Counselor Case Docket
+            <span className="text-xs font-semibold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
+              {isCounselor
+                ? (currentUser?.department === 'K12_BasicEd'
+                    ? 'DepEd Child Protection Committee (K-12 Desk)'
+                    : 'College Office of Student Affairs (Restorative Desk)')
+                : 'University System Administration Desk'}
             </span>
           </div>
-          <h2 className="font-display font-extrabold text-xl sm:text-2xl text-white">
-            Incident Triage & Restorative Justice Queue
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Incident Docket & Restorative Justice
           </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            {isCounselor
+              ? (currentUser?.department === 'K12_BasicEd'
+                  ? 'Active K-12 Basic Education incidents, Child Protection Committee intake & restorative circles.'
+                  : 'Active Tertiary & College student affairs cases, restorative mediation & conduct compliance.')
+              : 'Confidential university-wide intake, AI triage classifications, and restorative resolution oversight.'}
+          </p>
         </div>
 
         <button
           onClick={fetchCases}
-          className="px-4 py-2 rounded-xl bg-pro-card hover:bg-pro-surface border border-pro-border hover:border-sky-400 text-white font-bold text-xs transition-all flex items-center gap-2 self-start sm:self-center shadow-pro-sm btn-tactile"
+          className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium text-xs transition-colors flex items-center gap-2 self-start sm:self-center shadow-sm"
         >
-          <RefreshCw className={`w-4 h-4 text-sky-400 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 text-sky-500 ${loading ? 'animate-spin' : ''}`} />
           Refresh Docket
         </button>
       </div>
 
-      {/* KPI Metric Summary Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl pro-card-elevated border border-pro-border shadow-pro-sm">
-          <span className="text-slate-400 block text-xs font-mono font-bold uppercase">Total Incidents</span>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-white mt-1">
+      {/* Clean KPI Cards Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Total Incidents</span>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {totalCount}
           </div>
-          <span className="text-[11px] text-sky-400 mt-1 block font-mono font-semibold">100% EXIF Scrubbed</span>
+          <span className="text-[11px] text-slate-400 block">Logged cases</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-rose-500/80 shadow-glow-rose">
-          <div className="text-rose-300 flex items-center gap-1.5 text-xs font-mono font-bold uppercase">
-            <AlertTriangle className="w-4 h-4 text-rose-400" /> Critical Escort
-          </div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-rose-200 mt-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <span className="text-xs text-rose-600 dark:text-rose-400 font-medium flex items-center gap-1">
+            <AlertTriangle className="w-3.5 h-3.5" /> High Priority
+          </span>
+          <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">
             {criticalCount}
           </div>
-          <span className="text-[11px] text-rose-300 mt-1 block font-mono font-semibold">High Threat Index</span>
+          <span className="text-[11px] text-slate-400 block">Threat &ge; 80 / Critical</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-amber-500/80">
-          <div className="text-amber-300 flex items-center gap-1.5 text-xs font-mono font-bold uppercase">
-            <Clock className="w-4 h-4 text-amber-400" /> Active RJ Cases
-          </div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-amber-200 mt-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <span className="text-xs text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5" /> Active Restorative
+          </span>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {activeCount}
           </div>
-          <span className="text-[11px] text-amber-300 mt-1 block font-mono font-semibold">In Pre-Conference / Circle</span>
+          <span className="text-[11px] text-slate-400 block">Pre-conference / Circle</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-emerald-500/80 shadow-glow-emerald">
-          <div className="text-emerald-300 flex items-center gap-1.5 text-xs font-mono font-bold uppercase">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Closed Cases
-          </div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-emerald-200 mt-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5" /> Resolved
+          </span>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {resolvedCount}
           </div>
-          <span className="text-[11px] text-emerald-300 mt-1 block font-mono font-semibold">Compact Fulfilled</span>
+          <span className="text-[11px] text-slate-400 block">Compact fulfilled</span>
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="p-4 rounded-2xl pro-card-elevated border border-pro-border flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-pro-sm">
+      {/* Clean Filter & Search Bar */}
+      <div className="p-3 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
         <div className="relative flex-1">
           <input
             type="text"
-            placeholder="Search by token, title, campus, or typology..."
+            placeholder="Search by token, title, category, or keyword..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl pro-input text-xs"
+            className="w-full pl-9 pr-4 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-sky-500"
           />
-          <Search className="w-4 h-4 text-sky-400 absolute left-3.5 top-3" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap text-xs">
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl pro-input text-xs font-bold"
-          >
-            <option value="All">All UC Departments</option>
-            <option value="K12_BasicEd">DepEd K-12 Basic Ed</option>
-            <option value="College_OSA">College / OSA</option>
-          </select>
+          {isCounselor ? (
+            <div className="px-3 py-2 rounded-lg bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-xs font-semibold text-sky-700 dark:text-sky-300 flex items-center gap-1.5 shadow-sm">
+              <School className="w-3.5 h-3.5 text-sky-500" />
+              <span>
+                {currentUser?.department === 'K12_BasicEd'
+                  ? 'DepEd K-12 Basic Education'
+                  : 'College OSA (Tertiary)'}
+              </span>
+            </div>
+          ) : (
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+            >
+              <option value="All">All Departments</option>
+              <option value="K12_BasicEd">DepEd K-12</option>
+              <option value="College_OSA">College OSA</option>
+            </select>
+          )}
 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl pro-input text-xs font-bold"
+            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500"
           >
             <option value="ALL">All Statuses</option>
             <option value="SUBMITTED">Submitted</option>
@@ -201,12 +262,13 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
             <option value="MEDIATION_ACTIVE">Mediation Active</option>
             <option value="AGREEMENT_MONITORING">Agreement Monitoring</option>
             <option value="RESOLVED">Resolved</option>
+            <option value="DISMISSED">Dismissed / False Report</option>
           </select>
 
           <select
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl pro-input text-xs font-bold"
+            className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500"
           >
             <option value="ALL">All Severities</option>
             <option value="Critical">Critical Threat</option>
@@ -219,62 +281,101 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
 
       {/* Case List Cards */}
       {loading ? (
-        <div className="py-20 text-center text-xs text-slate-300 font-mono">
-          <RefreshCw className="w-8 h-8 text-sky-400 animate-spin mx-auto mb-3" />
-          Querying confidential case records...
+        <div className="py-20 text-center text-xs text-slate-400 font-mono">
+          <RefreshCw className="w-6 h-6 text-sky-500 animate-spin mx-auto mb-2" />
+          Loading case docket...
         </div>
       ) : filteredCases.length === 0 ? (
-        <div className="py-16 text-center rounded-2xl pro-card-elevated border border-pro-border p-8">
-          <Inbox className="w-10 h-10 text-slate-500 mx-auto mb-3" />
-          <h4 className="font-display font-extrabold text-base text-white">No Incident Cases Found</h4>
-          <p className="text-xs text-slate-300 mt-1">
-            Try adjusting your search criteria or filter selections.
+        <div className="py-16 text-center rounded-xl bg-white dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 p-8 space-y-2">
+          <Inbox className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+          <h4 className="font-semibold text-sm text-slate-800 dark:text-slate-200">No Incident Records Found</h4>
+          <p className="text-xs text-slate-400">
+            No incident reports match your current filter selections.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {filteredCases.map((c) => (
             <div
               key={c.case_id}
               onClick={() => setSelectedCaseId(c.case_id)}
-              className="p-5 rounded-2xl pro-card-elevated border border-pro-border hover:border-sky-400 transition-all cursor-pointer shadow-pro-sm flex flex-col md:flex-row md:items-center justify-between gap-4 btn-tactile group"
+              className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex flex-col md:flex-row md:items-center justify-between gap-4 group"
             >
-              <div className="space-y-2 flex-1 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className="font-mono font-extrabold text-xs text-sky-300 bg-sky-950 px-2.5 py-0.5 rounded-md border border-sky-500">
+              <div className="space-y-1.5 flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono font-semibold text-xs text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
                     {c.anonymous_token}
                   </span>
                   <SeverityBadge severity={c.severity_level} threatScore={c.threat_score} size="sm" />
-                  <span className="text-xs text-slate-400 font-mono font-semibold">
+                  {c.credibility_score !== undefined && (
+                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded border font-medium ${
+                      c.credibility_score >= 75
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                        : c.credibility_score >= 50
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800 font-bold'
+                    }`}>
+                      Credibility: {c.credibility_score}%
+                    </span>
+                  )}
+                  <span className="text-xs text-slate-400 font-mono">
                     {new Date(c.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
                   </span>
                 </div>
 
-                <h3 className="font-display font-extrabold text-base text-white group-hover:text-sky-300 transition-colors truncate">
+                <h3 className="font-semibold text-sm text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors truncate">
                   {c.title || `${c.bullying_type} Bullying Incident`}
                 </h3>
 
-                <div className="flex items-center gap-3 text-xs text-slate-300 flex-wrap font-medium">
-                  <span>{c.bullying_type} Bullying</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                  {c.description}
+                </p>
+
+                <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap pt-0.5">
+                  <span className="font-medium text-slate-700 dark:text-slate-300">{c.bullying_type} Bullying</span>
                   <span>•</span>
-                  <span>Zone: {c.location}</span>
+                  <span>Location: {c.location}</span>
                   <span>•</span>
-                  <span className="font-mono text-sky-400">{c.routed_department === 'K12_BasicEd' ? 'DepEd K-12' : 'College OSA'}</span>
+                  <span>{c.routed_department === 'K12_BasicEd' ? 'DepEd K-12' : 'College OSA'}</span>
                 </div>
               </div>
 
               {/* Status and Action Arrow */}
-              <div className="flex items-center gap-3 self-end md:self-center shrink-0">
-                <span className={`text-xs font-mono font-bold px-3 py-1 rounded-full border ${
+              <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                {/* Mid to Low Credibility Quick Dismiss Button */}
+                {c.credibility_score !== undefined && c.credibility_score < 75 && c.case_status !== 'DISMISSED' && c.case_status !== 'RESOLVED' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCaseToDismiss(c);
+                      setDismissalReason(
+                        c.credibility_score < 40
+                          ? 'Prank / Troll Submission'
+                          : 'Unsubstantiated / Inconclusive Findings'
+                      );
+                      setDismissalNotes(`Dismissed as low-credibility report (${c.credibility_score}% AI Credibility score).`);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/80 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98] btn-tactile shrink-0"
+                    title="Quick dismiss this mid/low credibility report"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    <span>Dismiss</span>
+                  </button>
+                )}
+
+                <span className={`text-xs font-mono font-medium px-2.5 py-1 rounded-md border ${
                   c.case_status === 'RESOLVED'
-                    ? 'bg-emerald-950 text-emerald-200 border-emerald-400 shadow-glow-emerald'
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    : c.case_status === 'DISMISSED'
+                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
                     : c.case_status === 'AGREEMENT_MONITORING'
-                    ? 'bg-sky-950 text-sky-200 border-sky-400 shadow-glow-sky'
-                    : 'bg-amber-950 text-amber-200 border-amber-400'
+                    ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                 }`}>
                   {c.case_status.replace(/_/g, ' ')}
                 </span>
-                <div className="p-2 rounded-xl bg-pro-surface group-hover:bg-sky-600 group-hover:text-white text-slate-300 transition-all">
+                <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </div>
               </div>
@@ -283,7 +384,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
         </div>
       )}
 
-      {/* Case Detail EMR Modal */}
+      {/* Case Detail Modal */}
       {selectedCaseId && (
         <CaseDetailModal
           caseId={selectedCaseId}
@@ -293,6 +394,111 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
             fetchCases();
           }}
         />
+      )}
+
+      {/* Quick Dismiss Confirmation Modal */}
+      {caseToDismiss && createPortal(
+        <div
+          className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setCaseToDismiss(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 animate-modal-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
+                <ShieldAlert className="w-5 h-5" />
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Dismiss Report • {caseToDismiss.anonymous_token}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCaseToDismiss(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-300 space-y-1">
+              <div className="flex items-center gap-2 font-bold">
+                <span>AI Credibility Score: {caseToDismiss.credibility_score}%</span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-200/70 dark:bg-rose-900 text-rose-900 dark:text-rose-200">
+                  {caseToDismiss.authenticity_assessment || (caseToDismiss.credibility_score < 40 ? 'Suspected False' : 'Needs Verification')}
+                </span>
+              </div>
+              <p className="text-[11px] leading-relaxed">
+                Dismissing will immediately archive this report from active counseling dockets as unsubstantiated or false.
+              </p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Primary Dismissal Reason
+                </label>
+                <select
+                  value={dismissalReason}
+                  onChange={(e) => setDismissalReason(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-rose-500"
+                >
+                  <option value="Prank / Troll Submission">Prank / Troll Submission (Meme / Nonsense Text)</option>
+                  <option value="Malicious / Fabricated Accusation">Malicious / Fabricated Accusation (False Claim)</option>
+                  <option value="Duplicate or Spam Report">Duplicate or Spam Report</option>
+                  <option value="Unsubstantiated / Inconclusive Findings">Unsubstantiated / Inconclusive Findings</option>
+                  <option value="Resolved Informally / Mistaken Report">Resolved Informally / Mistaken Report</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Counselor Investigative Notes
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="e.g. Reviewed narrative. Identified as troll text with zero corroborating details."
+                  value={dismissalNotes}
+                  onChange={(e) => setDismissalNotes(e.target.value)}
+                  className="w-full p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:border-rose-500 resize-none leading-relaxed"
+                />
+              </div>
+
+              <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-[11px] text-slate-500 space-y-0.5">
+                <span className="font-semibold block text-slate-700 dark:text-slate-300">Compliance Audit Notice</span>
+                <p>An immutable log entry will be saved with your counselor identity and timestamp.</p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setCaseToDismiss(null)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={dismissing}
+                onClick={handleQuickDismiss}
+                className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 btn-tactile disabled:opacity-50"
+              >
+                {dismissing ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Dismissing...
+                  </>
+                ) : (
+                  <>
+                    <ShieldAlert className="w-3.5 h-3.5" /> Confirm Dismissal
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

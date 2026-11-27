@@ -65,6 +65,8 @@ class ReportSubmitResponse(BaseModel):
     message: str
     severity_tier: str
     threat_score: int
+    credibility_score: Optional[int] = 85
+    authenticity_assessment: Optional[str] = "High Reliability"
     categorization: str
     routed_department: str
     created_at: datetime
@@ -104,6 +106,32 @@ class PublicReportStatusOut(BaseModel):
     timeline: List[dict]
     messages: List[CaseMessageOut]
     support_hotlines: List[dict]
+    ai_chat_active: bool = True
+    # Whistleblower voluntary disclosure & staff commitment telemetry
+    is_identity_revealed: bool = False
+    preferred_contact_method: Optional[str] = None
+    staff_committed_at: Optional[datetime] = None
+    staff_commitment_notes: Optional[str] = None
+    csu_dispatched: bool = False
+    csu_dispatch_notes: Optional[str] = None
+
+class VoluntaryDisclosureRequest(BaseModel):
+    revealed_name: str
+    revealed_grade_section: str
+    revealed_contact: Optional[str] = None
+    preferred_contact_method: str = "DISCREET_CALL_SLIP"  # DISCREET_CALL_SLIP, PRIVATE_SIDE_ROOM, DIRECT_COUNSELOR
+    revealed_notes: Optional[str] = None
+
+class StaffCommitmentRequest(BaseModel):
+    staff_commitment_notes: str
+    initial_sla: str = "Within 2 Hours"
+    primary_lead_desk: str = "GUIDANCE_COUNSELOR"  # GUIDANCE_COUNSELOR, CIVIL_SECURITY_UNIT, JOINT_TASKFORCE
+    notify_student: bool = True
+
+class CSUDispatchRequest(BaseModel):
+    csu_dispatched: bool = True
+    csu_dispatch_notes: str
+    campus_hotspots: Optional[str] = "Main Entrance & 3rd-Floor Corridor"
 
 # --- Counselor & Admin Case Management ---
 class AITriageOut(BaseModel):
@@ -111,6 +139,10 @@ class AITriageOut(BaseModel):
     report_id: int
     severity_level: str
     threat_score: int
+    credibility_score: Optional[int] = 85
+    authenticity_assessment: Optional[str] = "High Reliability"
+    image_authenticity: Optional[str] = "AUTHENTIC_CAPTURE"
+    web_forensics_notes: Optional[str] = None
     sentiment_score: float
     text_analysis: Optional[str]
     image_analysis: Optional[str]
@@ -163,6 +195,23 @@ class CaseDetailOut(BaseModel):
     mediation: Optional[dict]
     agreement: Optional[dict]
     messages: List[CaseMessageOut]
+    ai_chat_active: bool = True
+    # Whistleblower voluntary disclosure
+    is_identity_revealed: bool = False
+    revealed_name: Optional[str] = None
+    revealed_grade_section: Optional[str] = None
+    revealed_contact: Optional[str] = None
+    preferred_contact_method: Optional[str] = None
+    revealed_notes: Optional[str] = None
+    revealed_at: Optional[datetime] = None
+    # Staff Commitment & Custody Pledge
+    staff_committed_at: Optional[datetime] = None
+    staff_commitment_notes: Optional[str] = None
+    primary_lead_desk: Optional[str] = "GUIDANCE_COUNSELOR"
+    # Civil Security Unit (CSU) Physical Escort
+    csu_dispatched: bool = False
+    csu_dispatch_notes: Optional[str] = None
+    csu_dispatched_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -171,6 +220,10 @@ class CaseUpdateStatus(BaseModel):
     case_status: str
     case_notes: Optional[str] = None
     closure_summary: Optional[str] = None
+
+class CaseDismissRequest(BaseModel):
+    dismissal_reason: str = "Unsubstantiated / False Report"
+    dismissal_notes: Optional[str] = None
 
 class AssignCounselorRequest(BaseModel):
     counselor_id: int
@@ -247,4 +300,6 @@ class SystemSettingsSchema(BaseModel):
     sms_hotline_relay: bool = False
     sla_response_threshold_hours: int = 4
     department_tags: List[str] = ["K12_BasicEd", "College_OSA", "Senior_High", "Maritime_College"]
+    gemini_api_key: Optional[str] = ""
+    gemini_model: str = "gemini-1.5-flash"
 

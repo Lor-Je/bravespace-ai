@@ -8,7 +8,7 @@ from app.database.connection import get_db
 from app.database.models import IncidentReport, AITriage, Case, Evidence, School, CaseMessage, User
 from app.schemas.pydantic_models import (
     ReportCreate, ReportSubmitResponse, PublicReportStatusOut,
-    CaseMessageCreate, CaseMessageOut
+    CaseMessageCreate, CaseMessageOut, VoluntaryDisclosureRequest
 )
 from app.services.ai_triage import analyze_incident_report
 from app.services.audit_service import log_audit_event
@@ -76,12 +76,15 @@ def submit_anonymous_report(
 
     # Link any previously uploaded evidence
     has_image_evidence = False
+    image_paths = []
     if report_in.evidence_ids:
         for ev_id in report_in.evidence_ids:
             ev = db.query(Evidence).filter(Evidence.evidence_id == ev_id).first()
             if ev:
                 ev.report_id = report.report_id
                 has_image_evidence = True
+                if ev.file_path:
+                    image_paths.append(str(ev.file_path))
         db.commit()
 
     # Execute Multimodal AI Triage Engine
@@ -91,7 +94,8 @@ def submit_anonymous_report(
         location=report.location,
         frequency=report.frequency,
         educational_level=report.educational_level,
-        has_image_evidence=has_image_evidence
+        has_image_evidence=has_image_evidence,
+        image_paths=image_paths
     )
 
     # Save AI Triage record
@@ -99,6 +103,10 @@ def submit_anonymous_report(
         report_id=report.report_id,
         severity_level=triage_results["severity_level"],
         threat_score=triage_results["threat_score"],
+        credibility_score=triage_results.get("credibility_score", 85),
+        authenticity_assessment=triage_results.get("authenticity_assessment", "High Reliability"),
+        image_authenticity=triage_results.get("image_authenticity", "AUTHENTIC_CAPTURE"),
+        web_forensics_notes=triage_results.get("web_forensics_notes", None),
         sentiment_score=triage_results["sentiment_score"],
         text_analysis=triage_results["text_analysis"],
         image_analysis=triage_results["image_analysis"],
@@ -156,6 +164,8 @@ def submit_anonymous_report(
         "message": "Report submitted successfully with 100% anonymity.",
         "severity_tier": triage_results["severity_level"],
         "threat_score": triage_results["threat_score"],
+        "credibility_score": triage_results.get("credibility_score", 85),
+        "authenticity_assessment": triage_results.get("authenticity_assessment", "High Reliability"),
         "categorization": triage_results["categorization"],
         "routed_department": triage_results["routed_department"],
         "created_at": report.created_at
@@ -247,7 +257,81 @@ def get_public_case_status(token: str, db: Session = Depends(get_db)):
         "case_status": case_file.case_status if case_file else "PENDING",
         "timeline": timeline,
         "messages": messages,
-        "support_hotlines": support_hotlines
+        "support_hotlines": support_hotlines,
+        "ai_chat_active": report.ai_chat_active if report.ai_chat_active is not None else True,
+        # Whistleblower voluntary disclosure & staff commitment telemetry
+        "is_identity_revealed": report.is_identity_revealed if report.is_identity_revealed is not None else False,
+        "preferred_contact_method": report.preferred_contact_method,
+        "staff_committed_at": case_file.staff_committed_at if case_file else None,
+        "staff_commitment_notes": case_file.staff_commitment_notes if case_file else None,
+        "csu_dispatched": case_file.csu_dispatched if (case_file and case_file.csu_dispatched is not None) else False,
+        "csu_dispatch_notes": case_file.csu_dispatch_notes if case_file else None,
+    }
+
+@router.post("/status/{token}/reveal-identity")
+def reveal_whistleblower_identity(
+    token: str,
+    disc_in: VoluntaryDisclosureRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """
+    Voluntary Disclosure Gate:
+    Allows a student whistleblower, when they feel comfortable and safe,
+    to securely disclose their identity to the assigned guidance counselor
+    under RA 10173 and DepEd Order No. 40 confidentiality safeguards.
+    """
+    clean_token = token.strip().upper()
+    report = db.query(IncidentReport).filter(IncidentReport.anonymous_token == clean_token).first()
+    if not report:
+        raise HTTPException(status_code=404, detail="Tracking token not found.")
+
+    report.is_identity_revealed = True
+    report.revealed_name = disc_in.revealed_name.strip()
+    report.revealed_grade_section = disc_in.revealed_grade_section.strip()
+    report.revealed_contact = disc_in.revealed_contact.strip() if disc_in.revealed_contact else None
+    report.preferred_contact_method = disc_in.preferred_contact_method
+    report.revealed_notes = disc_in.revealed_notes.strip() if disc_in.revealed_notes else None
+    report.revealed_at = datetime.now(timezone.utc)
+
+    # Post an official confidential system message to the chat feed
+    method_label = {
+        "DISCREET_CALL_SLIP": "Discreet Call-Slip / Routine Guidance Cover",
+        "PRIVATE_SIDE_ROOM": "Private Lunch-Break Side Room Visit (Room 204)",
+        "DIRECT_COUNSELOR": "Direct Confidential Counselor Meeting"
+    }.get(disc_in.preferred_contact_method, disc_in.preferred_contact_method)
+
+    system_msg = CaseMessage(
+        report_id=report.report_id,
+        sender_type="SYSTEM",
+        sender_name="Child Protection Desk",
+        message_text=f"Whistleblower has voluntarily shared their identity with the assigned Licensed Guidance Counselor under the '{method_label}' protective protocol. Information is strictly restricted under RA 10173 (Data Privacy Act)."
+    )
+    db.add(system_msg)
+
+    # If case notes exist, append a timestamped entry
+    if report.case_file:
+        existing_notes = report.case_file.case_notes or ""
+        report.case_file.case_notes = existing_notes + f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M')}] [CONFIDENTIAL DISCLOSURE]: Whistleblower revealed identity as {report.revealed_name} ({report.revealed_grade_section}). Preferred intake method: {method_label}."
+
+    db.commit()
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="VOLUNTARY_IDENTITY_DISCLOSURE",
+        module="INTAKE",
+        user_id=None,
+        user_email="Whistleblower Disclosure",
+        ip_address=client_ip,
+        details=f"Token {token}: Whistleblower voluntarily revealed identity to Guidance Counselor under {method_label} protocol."
+    )
+
+    return {
+        "message": "Identity successfully and securely disclosed to your guidance counselor. You remain protected under DepEd Child Protection protocols.",
+        "is_identity_revealed": True,
+        "preferred_contact_method": report.preferred_contact_method,
+        "revealed_at": report.revealed_at
     }
 
 @router.post("/status/{token}/messages", response_model=CaseMessageOut)
@@ -259,6 +343,7 @@ def send_student_followup_message(
     """
     Allows the student to send an anonymous follow-up note or clarification
     directly to the assigned counselor using their tracking token.
+    If AI Companion is active, AI Companion responds empathetically in real time.
     """
     clean_token = token.strip().upper()
     report = db.query(IncidentReport).filter(IncidentReport.anonymous_token == clean_token).first()
@@ -274,4 +359,14 @@ def send_student_followup_message(
     db.add(msg)
     db.commit()
     db.refresh(msg)
+
+    # If AI Companion is active on this report, generate an empathetic response immediately
+    is_active = report.ai_chat_active if report.ai_chat_active is not None else True
+    if is_active:
+        try:
+            from app.services.ai_companion import generate_ai_companion_reply
+            generate_ai_companion_reply(report=report, new_student_msg=msg_in.message_text, db=db)
+        except Exception as e:
+            print(f"[AI Companion Error]: {e}")
+
     return msg

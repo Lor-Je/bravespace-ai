@@ -42,9 +42,9 @@ export const AnalyticsDashboard: React.FC = () => {
 
   if (loading || !analytics) {
     return (
-      <div className="py-24 text-center text-xs font-mono text-[var(--text-muted)] animate-fade-in">
-        <RefreshCw className="w-8 h-8 text-sky-500 animate-spin mx-auto mb-3" />
-        Aggregating University of Cebu safety telemetry & compliance indices...
+      <div className="py-24 text-center text-xs font-mono text-slate-400 animate-fade-in">
+        <RefreshCw className="w-6 h-6 text-sky-500 animate-spin mx-auto mb-3" />
+        Aggregating campus safety data...
       </div>
     );
   }
@@ -62,35 +62,35 @@ export const AnalyticsDashboard: React.FC = () => {
   }));
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
       
       {/* Top Header with Department Filter */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="p-1.5 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-400/40">
-              <Activity className="w-4 h-4 text-sky-500" />
-            </span>
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
-              Executive Analytics & DepEd Compliance
+            <span className="text-xs font-semibold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
+              Executive Analytics & DepEd Oversight
             </span>
           </div>
-          <h2 className="font-display font-extrabold text-xl sm:text-2xl text-[var(--text-primary)]">
-            University of Cebu System Telemetry & Safety Index
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Safety Telemetry & Restorative Metrics
           </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Systemwide incident trends, restorative justice resolution rates, and compliance indicators.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Department Filter Selector */}
-          <div className="flex rounded-xl bg-pro-surface p-1 border border-pro-border text-xs font-bold">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Department Filter Pills */}
+          <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1 text-xs font-medium">
             {['All', 'K12_BasicEd', 'College_OSA'].map((dept) => (
               <button
                 key={dept}
                 onClick={() => setSelectedDept(dept)}
-                className={`px-3 py-1.5 rounded-lg transition-all btn-tactile ${
+                className={`px-3 py-1.5 rounded-md transition-all ${
                   selectedDept === dept
-                    ? 'bg-sky-600 text-white shadow-sm'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {dept === 'All' ? 'All Campuses' : dept === 'K12_BasicEd' ? 'DepEd K-12' : 'College OSA'}
@@ -100,75 +100,75 @@ export const AnalyticsDashboard: React.FC = () => {
 
           <button
             onClick={() => setShowComplianceModal(true)}
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs transition-all shadow-glow-sky flex items-center gap-2 btn-tactile"
+            className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 shadow-sm"
           >
-            <FileText className="w-4 h-4" /> Generate Official PDF
+            <FileText className="w-3.5 h-3.5" /> Generate Report PDF
           </button>
         </div>
       </div>
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
-        <div className="p-4 rounded-2xl pro-card-elevated border border-pro-border shadow-pro-sm">
-          <div className="text-[11px] font-mono font-bold text-[var(--text-muted)] uppercase">Total Reports Logged</div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-[var(--text-primary)] mt-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Reports</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {analytics.total_reports}
           </div>
-          <span className="text-[11px] text-sky-600 dark:text-sky-400 mt-1 block font-mono font-semibold">100% EXIF Purged</span>
+          <span className="text-[11px] text-slate-400 block">Logged incidents</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-emerald-500/50 dark:border-emerald-500/80 shadow-glow-emerald">
-          <div className="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-300 uppercase flex items-center gap-1">
-            <Award className="w-4 h-4 text-emerald-500" /> RJ Success Rate
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+            <Award className="w-3.5 h-3.5" /> RJ Success Rate
           </div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-emerald-600 dark:text-emerald-300 mt-1">
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
             {analytics.restorative_success_rate}%
           </div>
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 block font-mono font-semibold">Reconciliation Rate</span>
+          <span className="text-[11px] text-slate-400 block">Reconciliation pacts</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-pro-border shadow-pro-sm">
-          <div className="text-[11px] font-mono font-bold text-[var(--text-muted)] uppercase">Active RJ Cases</div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-[var(--text-primary)] mt-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Cases</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {analytics.active_cases}
           </div>
-          <span className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 block font-mono font-semibold">In Peace Circles</span>
+          <span className="text-[11px] text-slate-400 block">In peace circles</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-pro-border shadow-pro-sm">
-          <div className="text-[11px] font-mono font-bold text-[var(--text-muted)] uppercase">Avg Response SLA</div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-[var(--text-primary)] mt-1">
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Avg Intake SLA</div>
+          <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {analytics.avg_response_hours}h
           </div>
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 block font-mono font-semibold">&lt; 4h Compliant</span>
+          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block">&lt; 4h Compliant</span>
         </div>
 
-        <div className="p-4 rounded-2xl pro-card-elevated border border-rose-500/50 dark:border-rose-500/80 col-span-2 md:col-span-1 shadow-glow-rose">
-          <div className="text-[11px] font-mono font-bold text-rose-600 dark:text-rose-300 uppercase flex items-center gap-1">
-            <AlertTriangle className="w-4 h-4 text-rose-500" /> Critical Threat
+        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 col-span-2 md:col-span-1 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="text-xs font-medium text-rose-600 dark:text-rose-400 flex items-center gap-1">
+            <AlertTriangle className="w-3.5 h-3.5" /> High Threat
           </div>
-          <div className="font-display font-extrabold text-2xl sm:text-3xl text-rose-600 dark:text-rose-300 mt-1">
+          <div className="text-2xl font-bold text-rose-600 dark:text-rose-400">
             {analytics.critical_alerts_count}
           </div>
-          <span className="text-[11px] text-rose-600 dark:text-rose-400 mt-1 block font-mono font-semibold">Security Priority</span>
+          <span className="text-[11px] text-slate-400 block">Security priority</span>
         </div>
       </div>
 
-      {/* Chart Rows */}
+      {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Monthly Incident vs Resolution Trends */}
-        <div className="lg:col-span-2 p-6 rounded-2xl pro-card-elevated border border-pro-border space-y-4 shadow-pro-md">
-          <div className="flex items-center justify-between pb-3 border-b border-pro-border">
+        <div className="lg:col-span-2 p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
             <div>
-              <h3 className="font-display font-extrabold text-base text-[var(--text-primary)]">
-                Monthly Incident Volume vs. Restorative Case Closures
+              <h3 className="font-semibold text-sm text-slate-900 dark:text-white">
+                Monthly Intake Volume vs. Restorative Case Closures
               </h3>
-              <p className="text-xs text-[var(--text-muted)] font-medium">
+              <p className="text-xs text-slate-400 mt-0.5">
                 Intake reports received vs. resolved restitution compacts
               </p>
             </div>
-            <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-pro-surface text-[var(--text-secondary)] border border-pro-border">
-              Last 6 Months
+            <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+              6-Month View
             </span>
           </div>
 
@@ -179,31 +179,30 @@ export const AnalyticsDashboard: React.FC = () => {
                 <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-color-strong)',
-                    borderRadius: '12px',
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    borderColor: '#334155',
+                    borderRadius: '8px',
                     fontSize: '12px',
-                    fontWeight: 'bold',
-                    color: 'var(--text-primary)',
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
+                    color: '#FFFFFF',
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
                   }}
                 />
-                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 'bold' }} />
+                <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
                 <Line
                   type="monotone"
                   dataKey="reports"
                   name="Reports Received"
                   stroke="#0284C7"
-                  strokeWidth={3}
-                  dot={{ r: 4, fill: '#0284C7' }}
+                  strokeWidth={2.5}
+                  dot={{ r: 3, fill: '#0284C7' }}
                 />
                 <Line
                   type="monotone"
                   dataKey="resolved"
                   name="Cases Resolved"
                   stroke="#10B981"
-                  strokeWidth={3}
-                  dot={{ r: 4, fill: '#10B981' }}
+                  strokeWidth={2.5}
+                  dot={{ r: 3, fill: '#10B981' }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -211,12 +210,12 @@ export const AnalyticsDashboard: React.FC = () => {
         </div>
 
         {/* Severity Breakdown Donut Chart */}
-        <div className="p-6 rounded-2xl pro-card-elevated border border-pro-border space-y-4 shadow-pro-md">
-          <div className="pb-3 border-b border-pro-border">
-            <h3 className="font-display font-extrabold text-base text-[var(--text-primary)]">
-              Severity Tier Distribution
+        <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="font-semibold text-sm text-slate-900 dark:text-white">
+              Severity Distribution
             </h3>
-            <p className="text-xs text-[var(--text-muted)] font-medium">
+            <p className="text-xs text-slate-400 mt-0.5">
               Risk breakdown by triage index
             </p>
           </div>
@@ -229,7 +228,7 @@ export const AnalyticsDashboard: React.FC = () => {
                   cx="50%"
                   cy="50%"
                   innerRadius={45}
-                  outerRadius={70}
+                  outerRadius={68}
                   paddingAngle={4}
                   dataKey="value"
                 >
@@ -239,12 +238,11 @@ export const AnalyticsDashboard: React.FC = () => {
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: 'var(--bg-card)',
-                    borderColor: 'var(--border-color-strong)',
-                    borderRadius: '12px',
+                    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                    borderColor: '#334155',
+                    borderRadius: '8px',
                     fontSize: '12px',
-                    fontWeight: 'bold',
-                    color: 'var(--text-primary)',
+                    color: '#FFFFFF',
                   }}
                 />
               </PieChart>
@@ -253,10 +251,10 @@ export const AnalyticsDashboard: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-2 text-xs">
             {severityData.map((item) => (
-              <div key={item.name} className="flex items-center gap-2 p-2 rounded-xl bg-pro-card border border-pro-border">
+              <div key={item.name} className="flex items-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                <span className="text-[var(--text-primary)] font-bold text-xs">{item.name}:</span>
-                <span className="font-mono font-extrabold text-sky-600 dark:text-sky-400 ml-auto">{item.value}</span>
+                <span className="text-slate-700 dark:text-slate-300 font-medium text-xs">{item.name}:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white ml-auto">{item.value}</span>
               </div>
             ))}
           </div>
@@ -264,32 +262,31 @@ export const AnalyticsDashboard: React.FC = () => {
       </div>
 
       {/* Typology Bar Chart */}
-      <div className="p-6 rounded-2xl pro-card-elevated border border-pro-border space-y-4 shadow-pro-md">
-        <div className="pb-3 border-b border-pro-border">
-          <h3 className="font-display font-extrabold text-base text-[var(--text-primary)]">
-            Bullying Typology Legal Distribution (DepEd RA 10627)
+      <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h3 className="font-semibold text-sm text-slate-900 dark:text-white">
+            Bullying Typology Distribution (DepEd RA 10627)
           </h3>
-          <p className="text-xs text-[var(--text-muted)] font-medium">
-            Categorized under Philippine Child Protection Policy classifications
+          <p className="text-xs text-slate-400 mt-0.5">
+            Incidents categorized under Philippine Child Protection Policy classifications
           </p>
         </div>
 
-        <div className="h-60 w-full">
+        <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={typologyData}>
               <XAxis dataKey="name" stroke="#94A3B8" fontSize={11} tickLine={false} />
               <YAxis stroke="#94A3B8" fontSize={11} tickLine={false} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: 'var(--bg-card)',
-                  borderColor: 'var(--border-color-strong)',
-                  borderRadius: '12px',
+                  backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                  borderColor: '#334155',
+                  borderRadius: '8px',
                   fontSize: '12px',
-                  fontWeight: 'bold',
-                  color: 'var(--text-primary)',
+                  color: '#FFFFFF',
                 }}
               />
-              <Bar dataKey="count" fill="#0284C7" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="count" fill="#0284C7" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -46,70 +46,69 @@ export const PreConferenceForm: React.FC<PreConferenceFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 animate-slide-up">
-      <div className="flex items-center justify-between pb-3 border-b border-pro-border">
+    <form onSubmit={handleSubmit} className="space-y-4 animate-tab-fade text-xs">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-sky-950 text-sky-300 border border-sky-500 shadow-glow-sky">
-            <UserCheck className="w-4 h-4 text-sky-400" />
+          <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+            <UserCheck className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-display font-extrabold text-sm text-white">
-              Restorative Pre-Conference Assessment (RJ Step 1)
+            <h4 className="font-semibold text-sm text-slate-900 dark:text-white">
+              Restorative Pre-Conference Assessment
             </h4>
-            <p className="text-xs text-slate-300 font-medium">
+            <p className="text-[11px] text-slate-500">
               Evaluate participant readiness, voluntary consent, and safety dynamics before a peace circle.
             </p>
           </div>
         </div>
 
-        <span className={`text-xs font-mono font-bold px-3 py-1 rounded-full border ${
+        <span className={`text-[11px] font-mono font-medium px-2.5 py-0.5 rounded-full ${
           victimReadiness >= 3 && offenderAccountability >= 3 && powerImbalanceSafe && voluntaryConsent
-            ? 'bg-emerald-950 text-emerald-200 border-emerald-400 shadow-glow-emerald'
-            : 'bg-amber-950 text-amber-200 border-amber-400'
+            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
         }`}>
           {victimReadiness >= 3 && offenderAccountability >= 3 && powerImbalanceSafe && voluntaryConsent
-            ? 'RJ CLEARED'
-            : 'CAUTION REQUIRED'}
+            ? 'RJ Cleared'
+            : 'Caution Required'}
         </span>
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-950 border border-rose-500 text-rose-100 text-xs font-bold flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+        <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {savedSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-950 border border-emerald-500 text-emerald-200 text-xs font-bold flex items-center gap-2 animate-scale-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           <span>Pre-conference evaluation recorded successfully!</span>
         </div>
       )}
 
-      {/* Numerical Rating Selectors (1-5) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Victim Readiness */}
-        <div className="p-4 rounded-2xl pro-card border border-pro-border space-y-3">
+      {/* Rating Selectors (1-5) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div className="flex justify-between items-center">
-            <label className="font-bold text-xs text-white">
+            <label className="font-medium text-slate-800 dark:text-slate-200">
               Victim Readiness & Emotional Safety
             </label>
-            <span className="font-mono font-extrabold text-sm text-sky-400">{victimReadiness}/5</span>
+            <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{victimReadiness}/5</span>
           </div>
-          <p className="text-[11px] text-slate-300">
+          <p className="text-[11px] text-slate-500">
             Willingness of the affected student to participate in facilitated dialogue without fear of retaliation.
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {[1, 2, 3, 4, 5].map((val) => (
               <button
                 type="button"
                 key={val}
                 onClick={() => setVictimReadiness(val)}
-                className={`flex-1 py-2 rounded-xl font-mono font-extrabold text-xs transition-all btn-tactile ${
+                className={`flex-1 py-1.5 rounded-lg font-mono font-medium text-xs transition-colors ${
                   victimReadiness === val
-                    ? 'bg-sky-600 text-white shadow-glow-sky scale-105'
-                    : 'bg-pro-surface hover:bg-slate-700 text-slate-300 border border-pro-border'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {val}
@@ -118,27 +117,26 @@ export const PreConferenceForm: React.FC<PreConferenceFormProps> = ({
           </div>
         </div>
 
-        {/* Offender Accountability */}
-        <div className="p-4 rounded-2xl pro-card border border-pro-border space-y-3">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
           <div className="flex justify-between items-center">
-            <label className="font-bold text-xs text-white">
+            <label className="font-medium text-slate-800 dark:text-slate-200">
               Offender Accountability & Remorse
             </label>
-            <span className="font-mono font-extrabold text-sm text-sky-400">{offenderAccountability}/5</span>
+            <span className="font-mono font-bold text-sky-600 dark:text-sky-400">{offenderAccountability}/5</span>
           </div>
-          <p className="text-[11px] text-slate-300">
-            Acknowledgment of harmful behavior and sincere commitment to repair relationships.
+          <p className="text-[11px] text-slate-500">
+            Admission of harm caused, remorse, and genuine willingness to fulfill restorative repair commitments.
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {[1, 2, 3, 4, 5].map((val) => (
               <button
                 type="button"
                 key={val}
                 onClick={() => setOffenderAccountability(val)}
-                className={`flex-1 py-2 rounded-xl font-mono font-extrabold text-xs transition-all btn-tactile ${
+                className={`flex-1 py-1.5 rounded-lg font-mono font-medium text-xs transition-colors ${
                   offenderAccountability === val
-                    ? 'bg-sky-600 text-white shadow-glow-sky scale-105'
-                    : 'bg-pro-surface hover:bg-slate-700 text-slate-300 border border-pro-border'
+                    ? 'bg-sky-600 text-white'
+                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {val}
@@ -148,77 +146,55 @@ export const PreConferenceForm: React.FC<PreConferenceFormProps> = ({
         </div>
       </div>
 
-      {/* Safety Gate Toggles */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div
-          onClick={() => setPowerImbalanceSafe(!powerImbalanceSafe)}
-          className={`p-4 rounded-2xl border cursor-pointer transition-all btn-tactile ${
-            powerImbalanceSafe
-              ? 'bg-pro-cardHighlight border-emerald-400 shadow-glow-emerald'
-              : 'bg-pro-card border-pro-border'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 mb-1">
-            <input
-              type="checkbox"
-              checked={powerImbalanceSafe}
-              onChange={() => {}}
-              className="w-4 h-4 rounded text-emerald-500"
-            />
-            <span className="font-bold text-xs text-white">
-              No Severe Coercion / Power Imbalance
-            </span>
+      {/* Safety Gate Checkboxes */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={powerImbalanceSafe}
+            onChange={(e) => setPowerImbalanceSafe(e.target.checked)}
+            className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500"
+          />
+          <div>
+            <span className="font-medium text-slate-800 dark:text-slate-200 block">Power Imbalance Evaluated & Safe</span>
+            <span className="text-[11px] text-slate-500">No intimidation dynamics prevent fair dialogue</span>
           </div>
-          <p className="text-[11px] text-slate-300 ml-6">
-            Confirmed that physical intimidation, systemic gang dynamics, or severe threats are not present.
-          </p>
-        </div>
+        </label>
 
-        <div
-          onClick={() => setVoluntaryConsent(!voluntaryConsent)}
-          className={`p-4 rounded-2xl border cursor-pointer transition-all btn-tactile ${
-            voluntaryConsent
-              ? 'bg-pro-cardHighlight border-emerald-400 shadow-glow-emerald'
-              : 'bg-pro-card border-pro-border'
-          }`}
-        >
-          <div className="flex items-center gap-2.5 mb-1">
-            <input
-              type="checkbox"
-              checked={voluntaryConsent}
-              onChange={() => {}}
-              className="w-4 h-4 rounded text-emerald-500"
-            />
-            <span className="font-bold text-xs text-white">
-              Voluntary Mutual Consent
-            </span>
+        <label className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={voluntaryConsent}
+            onChange={(e) => setVoluntaryConsent(e.target.checked)}
+            className="w-4 h-4 rounded text-sky-600 focus:ring-sky-500"
+          />
+          <div>
+            <span className="font-medium text-slate-800 dark:text-slate-200 block">Voluntary Consent Confirmed</span>
+            <span className="text-[11px] text-slate-500">Both parties agree freely to participate</span>
           </div>
-          <p className="text-[11px] text-slate-300 ml-6">
-            Both parties and their guardians explicitly consent to participate in restorative peace building.
-          </p>
-        </div>
+        </label>
       </div>
 
-      {/* Assessment Notes */}
       <div>
-        <label className="block font-bold text-xs text-white mb-1.5">
-          Counselor Diagnostic Notes & Safety Precautions
+        <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+          Counselor Assessment Notes
         </label>
         <textarea
           rows={3}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          className="w-full px-4 py-2.5 rounded-xl pro-input text-xs leading-relaxed"
+          className="w-full p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500"
+          placeholder="Enter pre-conference observations..."
         />
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-1">
         <button
           type="submit"
           disabled={loading}
-          className="px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-xs transition-all shadow-glow-sky flex items-center gap-2 disabled:opacity-50 btn-tactile"
+          className="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50 btn-tactile"
         >
-          {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           Save Pre-Conference Evaluation
         </button>
       </div>

@@ -56,6 +56,17 @@ class IncidentReport(Base):
     date_of_incident = Column(String(50), nullable=True)
     educational_level = Column(String(50), default="K12_BasicEd")  # K12_BasicEd, College_OSA
     status = Column(String(50), default="PENDING", index=True)  # PENDING, TRIAGED, ASSIGNED, PRE_CONFERENCE, MEDIATION, AGREEMENT_MONITORING, RESOLVED, CLOSED
+    ai_chat_active = Column(Boolean, default=True)  # True = AI Companion chats with student; False = Human counselor took over
+
+    # Voluntary Whistleblower Identity Disclosure
+    is_identity_revealed = Column(Boolean, default=False)
+    revealed_name = Column(String(200), nullable=True)
+    revealed_grade_section = Column(String(100), nullable=True)
+    revealed_contact = Column(String(100), nullable=True)
+    preferred_contact_method = Column(String(100), nullable=True)  # DISCREET_CALL_SLIP, PRIVATE_SIDE_ROOM, DIRECT_COUNSELOR
+    revealed_notes = Column(Text, nullable=True)
+    revealed_at = Column(DateTime, nullable=True)
+
     created_at = Column(DateTime, default=utc_now)
 
     school = relationship("School", back_populates="reports")
@@ -72,6 +83,10 @@ class AITriage(Base):
     report_id = Column(Integer, ForeignKey("incident_reports.report_id"), unique=True, nullable=False)
     severity_level = Column(String(50), nullable=False, default="Moderate")  # Low, Moderate, High, Critical
     threat_score = Column(Integer, default=50)  # 0-100
+    credibility_score = Column(Integer, default=85)  # 0-100 authenticity & credibility index
+    authenticity_assessment = Column(String(100), default="High Reliability")  # High Reliability, Plausible, Needs Verification, Suspected False
+    image_authenticity = Column(String(50), default="AUTHENTIC_CAPTURE")  # AUTHENTIC_CAPTURE, SUSPECTED_INTERNET_STOCK, FAKED_CHAT_GENERATOR, NO_EVIDENCE_ATTACHED
+    web_forensics_notes = Column(Text, nullable=True)
     sentiment_score = Column(Float, default=0.0)  # -1.0 to 1.0
     text_analysis = Column(Text, nullable=True)
     image_analysis = Column(Text, nullable=True)
@@ -110,6 +125,17 @@ class Case(Base):
     case_status = Column(String(50), default="ACTIVE", index=True)  # ACTIVE, PRE_CONFERENCE, MEDIATION, AGREEMENT_MONITORING, RESOLVED, CLOSED
     case_notes = Column(Text, nullable=True)
     closure_summary = Column(Text, nullable=True)
+
+    # Staff Commitment & Intake Pledge
+    staff_committed_at = Column(DateTime, nullable=True)
+    staff_commitment_notes = Column(Text, nullable=True)
+    primary_lead_desk = Column(String(50), default="GUIDANCE_COUNSELOR")  # GUIDANCE_COUNSELOR, CIVIL_SECURITY_UNIT, JOINT_TASKFORCE
+
+    # Civil Security Unit (CSU) Physical Escort & Hotspot Patrol
+    csu_dispatched = Column(Boolean, default=False)
+    csu_dispatch_notes = Column(Text, nullable=True)
+    csu_dispatched_at = Column(DateTime, nullable=True)
+
     opened_at = Column(DateTime, default=utc_now)
     resolved_at = Column(DateTime, nullable=True)
 

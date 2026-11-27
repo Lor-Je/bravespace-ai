@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
 import { BullyingType, IncidentFrequency, School, Evidence } from '../../types';
 import {
   Shield, ShieldCheck, Upload, CheckCircle2, AlertCircle, Copy, Check,
   Sparkles, Eye, Lock, ArrowRight, ArrowLeft, RefreshCw, FileText,
   School as SchoolIcon, ShieldAlert, HeartHandshake, HelpCircle,
-  MessageSquare, UserX, Globe, Flame
+  MessageSquare, UserX, Globe, Flame, AlertTriangle, Scale, Gavel, X
 } from 'lucide-react';
 
 interface ReportWizardProps {
@@ -58,6 +59,8 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
 
   // Submission states
   const [submitting, setSubmitting] = useState(false);
+  const [showLegalWarningModal, setShowLegalWarningModal] = useState(false);
+  const [affirmTruthfulChecked, setAffirmTruthfulChecked] = useState(false);
   const [submittedToken, setSubmittedToken] = useState<string | null>(null);
   const [submissionResult, setSubmissionResult] = useState<any>(null);
   const [copiedToken, setCopiedToken] = useState(false);
@@ -111,6 +114,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   const handleSubmit = async () => {
     if (!description.trim()) {
       setError('Please provide a narrative description of what occurred.');
+      setShowLegalWarningModal(false);
       return;
     }
 
@@ -132,6 +136,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
       const res = await api.submitReport(payload);
       setSubmittedToken(res.anonymous_token);
       setSubmissionResult(res);
+      setShowLegalWarningModal(false);
       onReportSubmitted(res.anonymous_token);
     } catch (err: any) {
       setError(err.message || 'Submission failed. Please try again.');
@@ -151,7 +156,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   // SUCCESS BANNER AFTER SUBMISSION
   if (submittedToken && submissionResult) {
     return (
-      <div className="max-w-2xl mx-auto py-8 px-4 sm:px-6 rounded-2xl pro-card-elevated shadow-pro-lg border border-emerald-500/60 text-center animate-scale-in">
+      <div className="max-w-2xl mx-auto py-8 px-4 sm:px-6 rounded-2xl pro-card-elevated shadow-pro-lg border border-emerald-500/60 text-center animate-modal-pop">
         <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-400 flex items-center justify-center mx-auto mb-4 shadow-glow-emerald">
           <CheckCircle2 className="w-8 h-8 text-emerald-500" />
         </div>
@@ -259,13 +264,12 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
           {[1, 2, 3, 4].map((s) => (
             <div
               key={s}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-mono transition-all ${
-                step === s
-                  ? 'bg-sky-600 text-white shadow-glow-sky'
-                  : step > s
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-mono transition-all ${step === s
+                ? 'bg-sky-600 text-white shadow-glow-sky'
+                : step > s
                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40'
                   : 'bg-pro-card text-[var(--text-muted)] border border-pro-border'
-              }`}
+                }`}
             >
               <span>{s}</span>
               <span className="hidden sm:inline text-[11px]">
@@ -299,11 +303,10 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                     setSchoolId(s.school_id);
                     setEducationalLevel(s.code.includes('MAIN') || s.code.includes('METC') ? 'K12_BasicEd' : 'College_OSA');
                   }}
-                  className={`p-4 rounded-xl border text-left transition-all btn-tactile ${
-                    schoolId === s.school_id
-                      ? 'bg-sky-500/10 border-sky-500 shadow-glow-sky'
-                      : 'bg-pro-card border-pro-border hover:bg-pro-surface hover:border-sky-400/60'
-                  }`}
+                  className={`p-4 rounded-xl border text-left transition-all btn-tactile ${schoolId === s.school_id
+                    ? 'bg-sky-500/10 border-sky-500 shadow-glow-sky'
+                    : 'bg-pro-card border-pro-border hover:bg-pro-surface hover:border-sky-400/60'
+                    }`}
                 >
                   <div className="flex items-center gap-2.5 mb-1">
                     <SchoolIcon className="w-4 h-4 text-sky-500 shrink-0" />
@@ -330,11 +333,10 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
               <button
                 type="button"
                 onClick={() => setEducationalLevel('K12_BasicEd')}
-                className={`p-4 rounded-xl border text-left transition-all btn-tactile ${
-                  educationalLevel === 'K12_BasicEd'
-                    ? 'bg-emerald-500/10 border-emerald-500 shadow-glow-emerald'
-                    : 'bg-pro-card border-pro-border hover:bg-pro-surface'
-                }`}
+                className={`p-4 rounded-xl border text-left transition-all btn-tactile ${educationalLevel === 'K12_BasicEd'
+                  ? 'bg-emerald-500/10 border-emerald-500 shadow-glow-emerald'
+                  : 'bg-pro-card border-pro-border hover:bg-pro-surface'
+                  }`}
               >
                 <div className="font-bold text-xs text-emerald-700 dark:text-emerald-300 mb-1 flex items-center gap-2">
                   <Shield className="w-4 h-4" /> DepEd K-12 Basic Education
@@ -347,11 +349,10 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
               <button
                 type="button"
                 onClick={() => setEducationalLevel('College_OSA')}
-                className={`p-4 rounded-xl border text-left transition-all btn-tactile ${
-                  educationalLevel === 'College_OSA'
-                    ? 'bg-indigo-500/10 border-indigo-500 shadow-sm'
-                    : 'bg-pro-card border-pro-border hover:bg-pro-surface'
-                }`}
+                className={`p-4 rounded-xl border text-left transition-all btn-tactile ${educationalLevel === 'College_OSA'
+                  ? 'bg-indigo-500/10 border-indigo-500 shadow-sm'
+                  : 'bg-pro-card border-pro-border hover:bg-pro-surface'
+                  }`}
               >
                 <div className="font-bold text-xs text-indigo-700 dark:text-indigo-300 mb-1 flex items-center gap-2">
                   <SchoolIcon className="w-4 h-4" /> College / Higher Education (OSA)
@@ -387,11 +388,10 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                     type="button"
                     key={item.type}
                     onClick={() => setBullyingType(item.type as BullyingType)}
-                    className={`p-3.5 rounded-xl border text-left transition-all btn-tactile ${
-                      isSelected
-                        ? 'bg-sky-500/10 border-sky-500 shadow-glow-sky'
-                        : 'bg-pro-card border-pro-border hover:bg-pro-surface'
-                    }`}
+                    className={`p-3.5 rounded-xl border text-left transition-all btn-tactile ${isSelected
+                      ? 'bg-sky-500/10 border-sky-500 shadow-glow-sky'
+                      : 'bg-pro-card border-pro-border hover:bg-pro-surface'
+                      }`}
                   >
                     <Icon className={`w-5 h-5 mb-2 ${isSelected ? 'text-sky-500' : 'text-[var(--text-muted)]'}`} />
                     <div className="font-bold text-xs text-[var(--text-primary)] mb-0.5">{item.label}</div>
@@ -478,11 +478,10 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
               <button
                 type="button"
                 onClick={() => setUseAiGuidedInterview(!useAiGuidedInterview)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 btn-tactile ${
-                  useAiGuidedInterview
-                    ? 'bg-sky-600 text-white shadow-glow-sky'
-                    : 'bg-pro-surface hover:bg-pro-surfaceHover border border-pro-border text-sky-500'
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 btn-tactile ${useAiGuidedInterview
+                  ? 'bg-sky-600 text-white shadow-glow-sky'
+                  : 'bg-pro-surface hover:bg-pro-surfaceHover border border-pro-border text-sky-500'
+                  }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 {useAiGuidedInterview ? 'Switch to Standard Freeform' : 'Use AI-Guided Interview (Trauma-Informed)'}
@@ -498,7 +497,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                     <h4 className="font-display font-bold text-xs text-sky-200 uppercase tracking-wide">
                       Trauma-Informed Guided Questionnaire (Module 1.2)
                     </h4>
-                    <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
                       Take your time. You are completely in control. Answer only what you feel safe sharing—our empathetic assistant will compile your answers into an actionable case narrative.
                     </p>
                   </div>
@@ -506,7 +505,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
 
                 <div className="space-y-3 text-xs">
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">
+                    <label className="block text-[var(--text-secondary)] font-bold mb-1">
                       1. How did the incident begin?
                     </label>
                     <input
@@ -523,7 +522,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">
+                    <label className="block text-[var(--text-secondary)] font-bold mb-1">
                       2. Where did this happen, and who was present?
                     </label>
                     <input
@@ -540,7 +539,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">
+                    <label className="block text-[var(--text-secondary)] font-bold mb-1">
                       3. What specific words, threats, or physical actions occurred?
                     </label>
                     <input
@@ -557,7 +556,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">
+                    <label className="block text-[var(--text-secondary)] font-bold mb-1">
                       4. Are you in a safe space right now, and is this recurring?
                     </label>
                     <input
@@ -574,7 +573,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-slate-300 font-bold mb-1">
+                    <label className="block text-[var(--text-secondary)] font-bold mb-1">
                       5. How would you like the guidance counselors to assist?
                     </label>
                     <input
@@ -724,7 +723,14 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
           <button
             type="button"
             disabled={submitting}
-            onClick={handleSubmit}
+            onClick={() => {
+              if (!description.trim()) {
+                setError('Please provide an incident description before continuing.');
+                return;
+              }
+              setError(null);
+              setShowLegalWarningModal(true);
+            }}
             className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition-all flex items-center gap-2 shadow-glow-emerald disabled:opacity-50 btn-tactile"
           >
             {submitting ? (
@@ -739,6 +745,160 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
           </button>
         )}
       </div>
+
+      {/* SUPER SCARY LEGAL WARNING CONFIRMATION MODAL */}
+      {showLegalWarningModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-backdrop overflow-y-auto">
+          <div className="relative w-full max-w-lg my-auto rounded-2xl bg-white dark:bg-slate-900 border-2 border-rose-500/80 shadow-2xl overflow-hidden animate-modal-pop text-left flex flex-col max-h-[85vh]">
+
+            {/* Pulsing Alert Top Bar */}
+            <div className="shrink-0 bg-gradient-to-r from-rose-600 via-red-600 to-rose-700 px-4 py-3 sm:px-5 sm:py-3.5 text-white flex items-center justify-between shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <div className="p-1.5 sm:p-2 rounded-xl bg-black/20 border border-white/20 animate-pulse shrink-0">
+                  <ShieldAlert className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+                </div>
+                <div>
+                  <span className="text-[9px] sm:text-[10px] font-mono font-black tracking-widest uppercase bg-white/20 px-2 py-0.5 rounded text-white inline-block mb-0.5">
+                    Official Notice Under Philippine Law
+                  </span>
+                  <h3 className="text-sm sm:text-base font-black tracking-tight leading-tight">
+                    CRIMINAL & INSTITUTIONAL PENALTY WARNING
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLegalWarningModal(false);
+                  setAffirmTruthfulChecked(false);
+                }}
+                className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+                title="Cancel submission"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+
+              {/* Short & Punchy Red Alert Banner */}
+              <div className="p-3 sm:p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-950 dark:text-rose-100 space-y-1">
+                <div className="flex items-center gap-2 font-black text-rose-700 dark:text-rose-400 text-xs sm:text-sm">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>ANONYMITY DOES NOT SHIELD FALSE REPORTS</span>
+                </div>
+                <p className="leading-relaxed text-xs text-rose-900/90 dark:text-rose-200">
+                  Anonymity protects genuine victims—<strong>not false accusations</strong>. Submitting prank, fabricated, or malicious reports carries severe legal and disciplinary penalties.
+                </p>
+              </div>
+
+              {/* 3 Clear, Punchy Consequence Cards */}
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Mandatory Legal Consequences:
+                </span>
+
+                {/* 1. Criminal Charges */}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5">
+                    <Gavel className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      Criminal Prosecution & Jail Time
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      Filing false sworn accusations constitutes <strong>Perjury and Defamation</strong> under the Revised Penal Code, punishable by criminal prosecution, heavy fines, and imprisonment.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 2. Immediate Expulsion */}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5">
+                    <Scale className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      Permanent School Expulsion
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      Immediate dishonorable dismissal, cancellation of your Good Moral certificate, and a permanent disciplinary sanction recorded on your official transcript (Form 137 / TOR).
+                    </p>
+                  </div>
+                </div>
+
+                {/* 3. Cybercrime & Police Referral */}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-start gap-3">
+                  <div className="p-2 rounded-lg bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
+                      Device Audit & Police Referral
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                      Cryptographic session hashes and timestamps are archived. In defamation or harassment cases, university counsel cooperates with court subpoenas and forwards logs to the <strong>PNP Anti-Cybercrime Group</strong>.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Clear, High-Contrast Affirmation Checkbox */}
+              <label className="flex items-start gap-3 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-400 dark:border-rose-800 hover:border-rose-500 cursor-pointer transition-all select-none group shadow-sm">
+                <input
+                  type="checkbox"
+                  checked={affirmTruthfulChecked}
+                  onChange={(e) => setAffirmTruthfulChecked(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 text-rose-600 rounded border-rose-300 focus:ring-rose-500 shrink-0 cursor-pointer"
+                />
+                <span className="text-xs text-rose-950 dark:text-rose-100 leading-relaxed font-medium">
+                  <strong className="block text-rose-700 dark:text-rose-400 font-bold mb-0.5">
+                    Solemn Affirmation Under Penalty of Law:
+                  </strong>
+                  I swear that this report is 100% truthful and not fabricated. I understand that submitting a false accusation will result in immediate expulsion and criminal prosecution.
+                </span>
+              </label>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLegalWarningModal(false);
+                  setAffirmTruthfulChecked(false);
+                }}
+                className="w-full sm:w-auto px-4 py-2 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 text-xs font-bold transition-all border border-slate-200 dark:border-slate-700 btn-tactile text-center"
+              >
+                Cancel & Review Narrative
+              </button>
+
+              <button
+                type="button"
+                disabled={!affirmTruthfulChecked || submitting}
+                onClick={handleSubmit}
+                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 shadow-lg ${affirmTruthfulChecked && !submitting
+                  ? 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-rose-500/30 btn-tactile'
+                  : 'bg-slate-300 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300/40 dark:border-slate-700'
+                  }`}
+              >
+                {submitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" /> Submitting Under Sworn Affirmation...
+                  </>
+                ) : (
+                  <>
+                    <Gavel className="w-4 h-4" /> I Understand & Submit Report
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 };

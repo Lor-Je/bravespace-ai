@@ -2,7 +2,7 @@ export type SeverityLevel = 'Low' | 'Moderate' | 'High' | 'Critical';
 export type BullyingType = 'Physical' | 'Verbal' | 'Cyber' | 'Social' | 'Sexual' | 'Other';
 export type IncidentFrequency = 'Once' | 'A few times' | 'Many times' | 'Ongoing';
 export type DepartmentType = 'K12_BasicEd' | 'College_OSA' | 'System_Admin' | 'All';
-export type CaseStatus = 'PENDING' | 'TRIAGED' | 'ASSIGNED' | 'ACTIVE' | 'PRE_CONFERENCE' | 'MEDIATION' | 'AGREEMENT_MONITORING' | 'RESOLVED' | 'CLOSED';
+export type CaseStatus = 'PENDING' | 'TRIAGED' | 'ASSIGNED' | 'ACTIVE' | 'PRE_CONFERENCE' | 'MEDIATION' | 'AGREEMENT_MONITORING' | 'RESOLVED' | 'CLOSED' | 'DISMISSED';
 export type UserRole = 'Student' | 'Counselor' | 'Admin';
 
 export interface School {
@@ -38,6 +38,10 @@ export interface AITriage {
   report_id?: number;
   severity_level: SeverityLevel;
   threat_score: number;
+  credibility_score?: number;
+  authenticity_assessment?: string;
+  image_authenticity?: 'AUTHENTIC_CAPTURE' | 'SUSPECTED_INTERNET_STOCK' | 'FAKED_CHAT_GENERATOR' | 'NO_EVIDENCE_ATTACHED';
+  web_forensics_notes?: string;
   sentiment_score: number;
   text_analysis?: string;
   image_analysis?: string;
@@ -62,8 +66,8 @@ export interface Evidence {
 
 export interface CaseMessage {
   message_id: number;
-  report_id: number;
-  sender_type: 'STUDENT' | 'COUNSELOR';
+  report_id?: number;
+  sender_type: 'STUDENT' | 'COUNSELOR' | 'AI' | 'SYSTEM';
   sender_name: string;
   message_text: string;
   created_at: string;
@@ -119,6 +123,8 @@ export interface CaseSummary {
   assigned_counselor_name?: string;
   severity_level: SeverityLevel;
   threat_score: number;
+  credibility_score?: number;
+  authenticity_assessment?: string;
   categorization: string;
   routed_department: 'K12_BasicEd' | 'College_OSA';
   has_evidence: boolean;
@@ -135,6 +141,23 @@ export interface CaseDetail extends CaseSummary {
   mediation?: MediationSession;
   agreement?: BehavioralAgreement;
   messages: CaseMessage[];
+  ai_chat_active?: boolean;
+  // Whistleblower voluntary disclosure
+  is_identity_revealed?: boolean;
+  revealed_name?: string;
+  revealed_grade_section?: string;
+  revealed_contact?: string;
+  preferred_contact_method?: string;
+  revealed_notes?: string;
+  revealed_at?: string;
+  // Staff Commitment & Custody Pledge
+  staff_committed_at?: string;
+  staff_commitment_notes?: string;
+  primary_lead_desk?: string;
+  // Civil Security Unit (CSU) Physical Escort
+  csu_dispatched?: boolean;
+  csu_dispatch_notes?: string;
+  csu_dispatched_at?: string;
 }
 
 export interface TimelineStep {
@@ -169,6 +192,59 @@ export interface PublicReportStatus {
   timeline: TimelineStep[];
   messages: CaseMessage[];
   support_hotlines: SupportHotline[];
+  ai_chat_active?: boolean;
+  // Whistleblower voluntary disclosure & staff commitment telemetry
+  is_identity_revealed?: boolean;
+  preferred_contact_method?: string;
+  staff_committed_at?: string;
+  staff_commitment_notes?: string;
+  csu_dispatched?: boolean;
+  csu_dispatch_notes?: string;
+}
+
+export interface ComplianceReportPreview {
+  case_id: number;
+  report_id: number;
+  anonymous_token: string;
+  school_name: string;
+  campus_branch: string;
+  educational_level: string;
+  created_at: string;
+  case_status: string;
+  incident_title: string;
+  bullying_type: string;
+  location: string;
+  frequency: string;
+  description: string;
+  threat_score: number;
+  severity_level: string;
+  categorization: string;
+  legal_basis: string;
+  reasoning: string;
+  is_identity_revealed: boolean;
+  revealed_name?: string;
+  revealed_grade_section?: string;
+  preferred_contact_method?: string;
+  pre_conference_done: boolean;
+  victim_readiness?: number;
+  offender_accountability?: number;
+  power_imbalance_safe: boolean;
+  pre_conference_notes?: string;
+  mediation_schedule?: string;
+  session_outcome: string;
+  facilitator_notes?: string;
+  agreement_terms?: string;
+  agreement_title?: string;
+  offender_commitments?: string;
+  repair_actions?: string;
+  monitoring_frequency?: string;
+  compliance_status?: string;
+  check_in_notes?: string;
+  closure_summary?: string;
+  resolved_at?: string;
+  lead_counselor: string;
+  cpc_focal_person: string;
+  school_principal: string;
 }
 
 export interface AnalyticsOverview {
@@ -222,5 +298,7 @@ export interface SystemSettings {
   sms_hotline_relay: boolean;
   sla_response_threshold_hours: number;
   department_tags: string[];
+  gemini_api_key?: string;
+  gemini_model?: string;
 }
 

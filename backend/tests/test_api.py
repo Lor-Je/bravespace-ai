@@ -41,6 +41,20 @@ def test_ai_triage_engine():
     assert crit_result["severity_level"] in ["Critical", "High"]
     assert "Physical Bullying" in crit_result["categorization"]
     assert crit_result["threat_score"] > 60
+    assert "credibility_score" in crit_result
+    assert crit_result["credibility_score"] >= 75
+    assert crit_result["authenticity_assessment"] in ["High Reliability", "Plausible / Corroborated"]
+
+    # Fake / Troll report test
+    fake_result = analyze_incident_report(
+        description="lololol asdf prank test fake report haha",
+        bullying_type="Verbal",
+        location="Hallway",
+        frequency="Once",
+        educational_level="K12_BasicEd"
+    )
+    assert fake_result["credibility_score"] < 50
+    assert fake_result["authenticity_assessment"] == "Suspected False / Malicious"
 
     # Cyber test
     cyber_result = analyze_incident_report(
@@ -120,6 +134,18 @@ def test_counselor_auth_and_case_management():
         }
     )
     assert pre_res.status_code == 200
+
+    # Test Dismiss Case as False / Unsubstantiated
+    dismiss_res = client.post(
+        f"/api/v1/cases/{first_case_id}/dismiss",
+        headers=headers,
+        json={
+            "dismissal_reason": "Prank / Unsubstantiated Report",
+            "dismissal_notes": "Identified as meme submission with no corroborating evidence."
+        }
+    )
+    assert dismiss_res.status_code == 200
+    assert dismiss_res.json()["case_status"] == "DISMISSED"
 
 def test_admin_and_compliance():
     # Login as Admin

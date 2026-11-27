@@ -69,96 +69,94 @@ export const AgreementTracker: React.FC<AgreementTrackerProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 animate-slide-up">
-      <div className="flex items-center justify-between pb-3 border-b border-pro-border">
+    <form onSubmit={handleSubmit} className="space-y-4 animate-tab-fade text-xs">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-sky-950 text-sky-300 border border-sky-500 shadow-glow-sky">
-            <FileCheck className="w-4 h-4 text-emerald-400" />
+          <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+            <FileCheck className="w-4 h-4" />
           </div>
           <div>
-            <h4 className="font-display font-extrabold text-sm text-white">
-              Behavioral Repair Agreement & Monitoring Compact (RJ Step 3)
+            <h4 className="font-semibold text-sm text-slate-900 dark:text-white">
+              Behavioral Repair Agreement & Monitoring Compact
             </h4>
-            <p className="text-xs text-slate-300 font-medium">
+            <p className="text-[11px] text-slate-500">
               Track binding restitution commitments, positive community actions, and compliance milestones.
             </p>
           </div>
         </div>
 
-        <span className={`text-xs font-mono font-bold px-3 py-1 rounded-full border ${
+        <span className={`text-[11px] font-mono font-medium px-2.5 py-0.5 rounded-full ${
           complianceStatus === 'FULFILLED'
-            ? 'bg-emerald-950 text-emerald-200 border-emerald-400 shadow-glow-emerald'
+            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
             : complianceStatus === 'BREACHED'
-            ? 'bg-rose-950 text-rose-200 border-rose-400 shadow-glow-rose'
-            : 'bg-sky-950 text-sky-200 border-sky-400'
+            ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+            : 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
         }`}>
           {complianceStatus.replace(/_/g, ' ')}
         </span>
       </div>
 
       {error && (
-        <div className="p-3.5 rounded-xl bg-rose-950 border border-rose-500 text-rose-100 text-xs font-bold flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+        <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
           <span>{error}</span>
         </div>
       )}
 
       {savedSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-950 border border-emerald-500 text-emerald-200 text-xs font-bold flex items-center gap-2 animate-scale-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>Behavioral Repair Agreement updated & monitoring schedule synchronized!</span>
+        <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+          <span>Behavioral Repair Agreement updated successfully!</span>
         </div>
       )}
 
       <div>
-        <label className="block font-bold text-xs text-white mb-1.5">
+        <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
           Agreement Title
         </label>
         <input
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full px-4 py-2.5 rounded-xl pro-input text-xs font-bold"
+          className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500 font-medium"
         />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Offender Commitments */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         <div>
-          <label className="block font-bold text-xs text-white mb-1.5">
-            Offender Behavioral Commitments & Boundaries
+          <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            Offender Behavioral Commitments
           </label>
           <textarea
-            rows={4}
+            rows={3}
             value={commitments}
             onChange={(e) => setCommitments(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl pro-input text-xs resize-none leading-relaxed"
+            className="w-full p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500 leading-relaxed"
           />
         </div>
 
-        {/* Repair & Restitution Actions */}
         <div>
-          <label className="block font-bold text-xs text-white mb-1.5">
-            Positive Restorative Repair Actions
+          <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+            Restorative Repair Actions
           </label>
           <textarea
-            rows={4}
+            rows={3}
             value={repairActions}
             onChange={(e) => setRepairActions(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl pro-input text-xs resize-none leading-relaxed"
+            className="w-full p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500 leading-relaxed"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         <div>
-          <label className="block font-bold text-xs text-white mb-1.5">
+          <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
             Monitoring Frequency
           </label>
           <select
             value={monitoringFreq}
             onChange={(e) => setMonitoringFreq(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl pro-input text-xs font-bold"
+            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500"
           >
             <option value="Weekly">Weekly Check-in</option>
             <option value="Bi-weekly">Bi-weekly Check-in</option>
@@ -167,74 +165,73 @@ export const AgreementTracker: React.FC<AgreementTrackerProps> = ({
         </div>
 
         <div>
-          <label className="block font-bold text-xs text-white mb-1.5 flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-sky-400" />
-            Target Completion Date
+          <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-sky-500" /> Target Completion Date
           </label>
           <input
             type="date"
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl pro-input text-xs font-mono"
+            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono focus:outline-none focus:border-sky-500"
           />
         </div>
 
         <div>
-          <label className="block font-bold text-xs text-white mb-1.5">
+          <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
             Compliance Status
           </label>
           <select
             value={complianceStatus}
             onChange={(e) => setComplianceStatus(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl pro-input text-xs font-bold"
+            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500"
           >
             <option value="IN_PROGRESS">In Progress (Active Monitoring)</option>
-            <option value="FULFILLED">Fulfilled (100% Satisfied)</option>
-            <option value="BREACHED">Breached (Escalated to Disciplinary)</option>
+            <option value="FULFILLED">Fulfilled (Satisfied)</option>
+            <option value="BREACHED">Breached (Escalated)</option>
           </select>
         </div>
       </div>
 
       {/* Monitoring Check-in Log */}
-      <div className="p-4 rounded-2xl bg-pro-card border border-pro-border space-y-3">
-        <label className="block font-bold text-xs text-white">
-          Monitoring Check-In History & Counselor Observation Log
+      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <label className="block font-medium text-slate-800 dark:text-slate-200">
+          Monitoring Check-In History & Observation Log
         </label>
         
         {checkInNotes ? (
-          <div className="p-3.5 rounded-xl bg-[#080D1A] border border-pro-border text-xs text-slate-200 font-mono whitespace-pre-wrap max-h-36 overflow-y-auto">
+          <div className="p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300 whitespace-pre-wrap max-h-32 overflow-y-auto">
             {checkInNotes}
           </div>
         ) : (
-          <p className="text-xs text-slate-400 italic">No check-in entries logged yet.</p>
+          <p className="text-slate-400 italic">No check-in entries logged yet.</p>
         )}
 
         <div className="flex gap-2">
           <input
             type="text"
-            placeholder="Add new check-in entry..."
+            placeholder="Add new check-in observation..."
             value={newCheckIn}
             onChange={(e) => setNewCheckIn(e.target.value)}
-            className="flex-1 px-4 py-2 rounded-xl pro-input text-xs"
+            className="flex-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-sky-500"
           />
           <button
             type="button"
             onClick={handleAddCheckIn}
             disabled={!newCheckIn.trim()}
-            className="px-4 py-2 rounded-xl bg-pro-surface hover:bg-sky-600 border border-pro-border text-white text-xs font-bold transition-all disabled:opacity-40 btn-tactile"
+            className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-sky-600 hover:text-white text-slate-800 dark:text-slate-200 font-medium transition-colors disabled:opacity-40"
           >
             Log Entry
           </button>
         </div>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-1">
         <button
           type="submit"
           disabled={loading}
-          className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition-all flex items-center gap-2 shadow-glow-emerald disabled:opacity-50 btn-tactile"
+          className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 shadow-sm disabled:opacity-50 btn-tactile"
         >
-          {loading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           Save Repair Agreement
         </button>
       </div>

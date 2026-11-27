@@ -93,10 +93,10 @@ export const PersonaSwitcher: React.FC<PersonaSwitcherProps> = ({
       {isOpen && (
         <>
           <div
-            className="fixed inset-0 z-40"
+            className="fixed inset-0 z-40 bg-black/10 backdrop-blur-[1px] animate-fade-in transition-opacity"
             onClick={() => setIsOpen(false)}
           />
-          <div className="absolute right-0 mt-2 w-80 rounded-2xl pro-card-elevated border border-pro-border shadow-pro-lg p-2 z-50 animate-scale-in">
+          <div className="absolute right-0 mt-2 w-80 rounded-2xl pro-card-elevated border border-pro-border shadow-pro-lg p-2 z-50 animate-dropdown">
             <div className="px-3 py-2 border-b border-pro-border mb-1.5 flex items-center justify-between">
               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
                 <Users className="w-3.5 h-3.5 text-sky-500" />

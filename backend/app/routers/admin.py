@@ -7,6 +7,7 @@ from app.database.models import User, AuditLog, School
 from app.schemas.pydantic_models import UserCreate, UserUpdate, UserOut, AuditLogOut, SystemSettingsSchema
 from app.routers.auth import get_current_user, require_admin
 from app.core.security import get_password_hash
+from app.core.config import settings, BASE_DIR
 from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/admin", tags=["System Administration & Staff Management"])
@@ -129,7 +130,9 @@ _system_settings = {
     "counselor_email_alerts": True,
     "sms_hotline_relay": False,
     "sla_response_threshold_hours": 4,
-    "department_tags": ["K12_BasicEd", "College_OSA", "Senior_High", "Maritime_College"]
+    "department_tags": ["K12_BasicEd", "College_OSA", "Senior_High", "Maritime_College"],
+    "gemini_api_key": settings.GEMINI_API_KEY,
+    "gemini_model": settings.GEMINI_MODEL
 }
 
 @router.get("/settings", response_model=SystemSettingsSchema)
@@ -137,6 +140,8 @@ def get_system_settings(
     current_user: User = Depends(require_admin)
 ):
     """Module 6.6: Institutional configuration panel for adjusting school calendar dates, notification preferences, and department tags."""
+    _system_settings["gemini_api_key"] = settings.GEMINI_API_KEY
+    _system_settings["gemini_model"] = settings.GEMINI_MODEL
     return _system_settings
 
 @router.put("/settings", response_model=SystemSettingsSchema)
@@ -146,9 +151,21 @@ def update_system_settings(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-    """Module 6.6: Update system configuration with audit tracking."""
+    """Module 6.6: Update system configuration with audit tracking and Gemini API integration."""
     global _system_settings
     _system_settings = settings_in.model_dump()
+    
+    if settings_in.gemini_api_key is not None:
+        settings.GEMINI_API_KEY = settings_in.gemini_api_key
+        settings.GEMINI_MODEL = settings_in.gemini_model or "gemini-1.5-flash"
+        # Write to .env file for persistence across server restarts
+        try:
+            env_path = BASE_DIR / ".env"
+            with open(env_path, "w", encoding="utf-8") as f:
+                f.write(f"GEMINI_API_KEY={settings.GEMINI_API_KEY}\n")
+                f.write(f"GEMINI_MODEL={settings.GEMINI_MODEL}\n")
+        except Exception as e:
+            print(f"[Admin Settings Warning]: Could not persist to .env: {e}")
     
     client_ip = request.client.host if request.client else "127.0.0.1"
     log_audit_event(
@@ -158,7 +175,7 @@ def update_system_settings(
         user_id=current_user.user_id,
         user_email=current_user.email,
         ip_address=client_ip,
-        details=f"Updated institutional system settings: {settings_in.academic_year} ({settings_in.academic_term}), SLA threshold: {settings_in.sla_response_threshold_hours}h"
+        details=f"Updated institutional system settings: {settings_in.academic_year}, Gemini Multimodal AI configured: {bool(settings_in.gemini_api_key)}"
     )
     
     return _system_settings

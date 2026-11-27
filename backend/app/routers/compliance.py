@@ -101,6 +101,80 @@ def get_analytics_metrics(
         "department_distribution": dept_counts
     }
 
+@router.get("/preview/{case_id}")
+def get_compliance_report_preview(
+    case_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Module 5 Enhancement:
+    Provides an interactive in-app structured preview of the official
+    DepEd RA 10627 Child Protection Committee Incident & Restorative Sheet
+    before downloading or printing.
+    """
+    case = db.query(Case).filter(Case.case_id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="Case file not found")
+
+    rep = case.report
+    triage = rep.ai_triage
+    school = rep.school
+    mediation = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).first()
+    agreement = db.query(BehavioralAgreement).filter(BehavioralAgreement.case_id == case.case_id).first()
+
+    counselor_name = f"{case.assigned_counselor.first_name} {case.assigned_counselor.last_name}" if case.assigned_counselor else "Maria Corazon Dela Cruz, RGC"
+
+    return {
+        "case_id": case.case_id,
+        "report_id": rep.report_id,
+        "anonymous_token": rep.anonymous_token,
+        "school_name": school.name if school else "University of Cebu Main Campus",
+        "campus_branch": school.name if school else "University of Cebu Main Campus",
+        "educational_level": rep.educational_level,
+        "created_at": rep.created_at.strftime("%B %d, %Y"),
+        "case_status": case.case_status,
+        "incident_title": rep.title or f"Incident Report {rep.anonymous_token}",
+        "bullying_type": rep.bullying_type,
+        "location": rep.location,
+        "frequency": rep.frequency,
+        "description": rep.description,
+        # AI Triage & Legal
+        "threat_score": triage.threat_score if triage else 50,
+        "severity_level": triage.severity_level if triage else "Moderate",
+        "categorization": triage.categorization if triage else "RA 10627 Anti-Bullying Act of 2013",
+        "legal_basis": "Republic Act No. 10627 & DepEd Order No. 40, s. 2012 (Child Protection Policy)",
+        "reasoning": triage.reasoning if triage else "Assessed under automated restorative triage protocol.",
+        # Whistleblower voluntary disclosure if revealed
+        "is_identity_revealed": rep.is_identity_revealed if rep.is_identity_revealed is not None else False,
+        "revealed_name": rep.revealed_name,
+        "revealed_grade_section": rep.revealed_grade_section,
+        "preferred_contact_method": rep.preferred_contact_method,
+        # Restorative Milestones
+        "pre_conference_done": mediation.pre_conference_done if mediation else False,
+        "victim_readiness": mediation.victim_readiness if mediation else None,
+        "offender_accountability": mediation.offender_accountability if mediation else None,
+        "power_imbalance_safe": mediation.power_imbalance_safe if mediation else True,
+        "pre_conference_notes": mediation.pre_conference_notes if mediation else None,
+        "mediation_schedule": mediation.conference_schedule.strftime("%B %d, %Y %I:%M %p") if (mediation and mediation.conference_schedule) else None,
+        "session_outcome": mediation.session_outcome if mediation else "PENDING",
+        "facilitator_notes": mediation.facilitator_notes if mediation else None,
+        "agreement_terms": mediation.agreement_terms if mediation else None,
+        # Behavioral Compact
+        "agreement_title": agreement.title if agreement else None,
+        "offender_commitments": agreement.offender_commitments if agreement else None,
+        "repair_actions": agreement.repair_actions if agreement else None,
+        "monitoring_frequency": agreement.monitoring_frequency if agreement else "Bi-weekly",
+        "compliance_status": agreement.compliance_status if agreement else "PENDING",
+        "check_in_notes": agreement.check_in_notes if agreement else None,
+        # Final Resolution & Signatures
+        "closure_summary": case.closure_summary,
+        "resolved_at": case.resolved_at.strftime("%B %d, %Y") if case.resolved_at else None,
+        "lead_counselor": counselor_name,
+        "cpc_focal_person": "Maria Corazon Dela Cruz, RGC (CPC Guidance Focal)",
+        "school_principal": "Dr. Alicia Santos (Executive Administrator / Principal)"
+    }
+
 @router.post("/generate-pdf")
 def generate_compliance_pdf(
     comp_req: ComplianceGenerateRequest,

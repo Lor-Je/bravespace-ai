@@ -39,10 +39,53 @@ def create_sample_evidence_images():
         draw2.text((40, 180), "--- METADATA STRIPPED: 0 EXIF HEADERS RETAINED ---", fill=(72, 202, 228))
         img2.save(str(img2_path), "WEBP")
 
+def ensure_schema_migrations():
+    """Ensure SQLite columns exist for new consultation feature additions."""
+    from sqlalchemy import text
+    try:
+        with engine.connect() as conn:
+            # Check incident_reports columns
+            cursor = conn.execute(text("PRAGMA table_info(incident_reports)"))
+            existing_cols = [row[1] for row in cursor.fetchall()]
+            if "is_identity_revealed" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN is_identity_revealed BOOLEAN DEFAULT 0"))
+            if "revealed_name" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN revealed_name VARCHAR(200)"))
+            if "revealed_grade_section" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN revealed_grade_section VARCHAR(100)"))
+            if "revealed_contact" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN revealed_contact VARCHAR(100)"))
+            if "preferred_contact_method" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN preferred_contact_method VARCHAR(100)"))
+            if "revealed_notes" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN revealed_notes TEXT"))
+            if "revealed_at" not in existing_cols:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN revealed_at DATETIME"))
+                
+            # Check cases columns
+            cursor = conn.execute(text("PRAGMA table_info(cases)"))
+            case_cols = [row[1] for row in cursor.fetchall()]
+            if "staff_committed_at" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN staff_committed_at DATETIME"))
+            if "staff_commitment_notes" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN staff_commitment_notes TEXT"))
+            if "primary_lead_desk" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN primary_lead_desk VARCHAR(50) DEFAULT 'GUIDANCE_COUNSELOR'"))
+            if "csu_dispatched" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN csu_dispatched BOOLEAN DEFAULT 0"))
+            if "csu_dispatch_notes" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN csu_dispatch_notes TEXT"))
+            if "csu_dispatched_at" not in case_cols:
+                conn.execute(text("ALTER TABLE cases ADD COLUMN csu_dispatched_at DATETIME"))
+            conn.commit()
+    except Exception as e:
+        print(f"Schema migration notice: {e}")
+
 def seed_database(force_reseed=False):
     if force_reseed:
         Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    ensure_schema_migrations()
     create_sample_evidence_images()
     db: Session = SessionLocal()
     
