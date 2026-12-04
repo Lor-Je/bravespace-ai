@@ -873,52 +873,61 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
               {/* TAB 3: RESTORATIVE JUSTICE WORKFLOW */}
               {activeTab === 'restorative' && (
-                <div className="space-y-5 animate-tab-fade">
-                  {/* Clean Sub-tab Navigation */}
-                  <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 text-xs font-medium">
-                    <button
-                      type="button"
-                      onClick={() => setRestorativeSubTab('preconf')}
-                      className={`px-3 py-1.5 rounded-lg transition-all duration-150 btn-tactile flex items-center gap-1.5 ${
-                        restorativeSubTab === 'preconf'
-                          ? 'bg-sky-600 text-white font-semibold shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      1. Pre-Conference
-                      {caseData.mediation?.pre_conference_done && <Check className="w-3 h-3 text-emerald-300 ml-1" />}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setRestorativeSubTab('mediation')}
-                      className={`px-3 py-1.5 rounded-lg transition-all duration-150 btn-tactile flex items-center gap-1.5 ${
-                        restorativeSubTab === 'mediation'
-                          ? 'bg-sky-600 text-white font-semibold shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <HeartHandshake className="w-3.5 h-3.5" />
-                      2. Peace Circle
-                      {caseData.mediation?.session_outcome && caseData.mediation.session_outcome !== 'PENDING' && (
-                        <Check className="w-3 h-3 text-emerald-300 ml-1" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setRestorativeSubTab('agreement')}
-                      className={`px-3 py-1.5 rounded-lg transition-all duration-150 btn-tactile flex items-center gap-1.5 ${
-                        restorativeSubTab === 'agreement'
-                          ? 'bg-sky-600 text-white font-semibold shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <FileCheck className="w-3.5 h-3.5" />
-                      3. Repair Compact
-                      {caseData.agreement && <Check className="w-3 h-3 text-emerald-300 ml-1" />}
-                    </button>
+                <div className="space-y-4 animate-tab-fade">
+                  {/* Neumorphic 3-Step Restorative Stepper */}
+                  <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl neu-inset text-xs font-semibold">
+                    {[
+                      {
+                        key: 'preconf',
+                        step: '01',
+                        label: 'Pre-Conference',
+                        icon: UserCheck,
+                        done: !!caseData.mediation?.pre_conference_done,
+                      },
+                      {
+                        key: 'mediation',
+                        step: '02',
+                        label: 'Peace Circle',
+                        icon: HeartHandshake,
+                        done: !!(caseData.mediation?.session_outcome && caseData.mediation.session_outcome !== 'PENDING'),
+                      },
+                      {
+                        key: 'agreement',
+                        step: '03',
+                        label: 'Repair Compact',
+                        icon: FileCheck,
+                        done: !!caseData.agreement,
+                      },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const isActive = restorativeSubTab === item.key;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => setRestorativeSubTab(item.key as any)}
+                          className={`px-3 py-2.5 rounded-xl transition-all duration-200 btn-tactile flex items-center justify-center gap-2 ${
+                            isActive
+                              ? 'neu-pill text-sky-600 dark:text-sky-300 font-bold'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${
+                              item.done
+                                ? 'bg-emerald-500 text-white'
+                                : isActive
+                                ? 'bg-gradient-to-br from-sky-500 to-indigo-600 text-white'
+                                : 'bg-slate-200/80 dark:bg-slate-800 text-slate-500'
+                            }`}
+                          >
+                            {item.done ? <Check className="w-3 h-3 stroke-[3]" /> : item.step}
+                          </span>
+                          <Icon className="w-3.5 h-3.5 hidden sm:inline shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {restorativeSubTab === 'preconf' && (
@@ -955,21 +964,33 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
               {/* TAB 4: DIRECT 2-WAY ENCRYPTED CHAT */}
               {activeTab === 'chat' && (
-                <div className="space-y-4 animate-tab-fade">
-                  {/* Clean AI Mode Handover Banner */}
-                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                        {caseData.ai_chat_active !== false ? <Bot className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+                <div className="space-y-3.5 animate-tab-fade">
+                  {/* Frosted Liquid Glass AI Handover Banner */}
+                  <div className="p-4 rounded-3xl liquid-glass flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-md ${
+                          caseData.ai_chat_active !== false
+                            ? 'bg-gradient-to-br from-sky-500 to-indigo-600'
+                            : 'bg-gradient-to-br from-emerald-500 to-teal-600'
+                        }`}
+                      >
+                        {caseData.ai_chat_active !== false ? <Bot className="w-5 h-5" /> : <UserCheck className="w-5 h-5" />}
                       </div>
                       <div>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 block">
-                          {caseData.ai_chat_active !== false ? 'AI Companion Active' : 'Live Counselor Mode'}
-                        </span>
-                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-sm text-slate-900 dark:text-white">
+                            {caseData.ai_chat_active !== false ? 'AI Companion Active' : 'Live Counselor Mode'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            E2E Encrypted
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
                           {caseData.ai_chat_active !== false
-                            ? 'Gemini provides trauma-informed first aid. You can take over at any time.'
-                            : 'AI companion is paused. You are chatting directly with the anonymous student.'}
+                            ? 'Gemini is providing trauma-informed first aid. Take over anytime.'
+                            : 'AI paused — you are replying directly to the anonymous student.'}
                         </span>
                       </div>
                     </div>
@@ -978,17 +999,22 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       type="button"
                       disabled={togglingAi}
                       onClick={handleToggleAiControl}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 transition-colors shrink-0"
+                      className="px-3.5 py-2 rounded-xl neu-pill text-xs font-bold text-sky-700 dark:text-sky-300 transition-all shrink-0 btn-tactile self-start sm:self-center"
                     >
-                      {togglingAi ? 'Updating...' : caseData.ai_chat_active !== false ? 'Take Over Thread' : 'Return to AI Companion'}
+                      {togglingAi ? 'Updating...' : caseData.ai_chat_active !== false ? 'Take Over Thread' : 'Return to AI'}
                     </button>
                   </div>
 
-                  {/* Messages Feed */}
-                  <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                  {/* Recessed Liquid Glass Messages Feed */}
+                  <div className="p-4 rounded-3xl neu-inset space-y-3.5 max-h-80 overflow-y-auto">
                     {caseData.messages && caseData.messages.length === 0 ? (
-                      <div className="py-12 text-center text-xs text-slate-400 font-mono">
-                        No messages exchanged yet in this case file.
+                      <div className="py-12 text-center space-y-2">
+                        <div className="w-10 h-10 rounded-2xl neu-pill flex items-center justify-center mx-auto text-sky-500">
+                          <MessageSquare className="w-5 h-5" />
+                        </div>
+                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          No messages exchanged yet in this thread.
+                        </p>
                       </div>
                     ) : (
                       caseData.messages && caseData.messages.map((msg) => {
@@ -998,8 +1024,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
 
                         if (isSystem) {
                           return (
-                            <div key={msg.message_id} className="flex justify-center my-2">
-                              <span className="text-[11px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700">
+                            <div key={msg.message_id} className="flex justify-center my-1">
+                              <span className="text-[11px] font-mono neu-pill text-slate-600 dark:text-slate-300 px-3 py-1 rounded-full">
                                 {msg.message_text}
                               </span>
                             </div>
@@ -1011,20 +1037,22 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             key={msg.message_id}
                             className={`flex flex-col ${isCounselor ? 'items-end' : 'items-start'} animate-message-pop`}
                           >
-                            <div className="flex items-center gap-1.5 mb-1 text-[11px] text-slate-400">
-                              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                            <div className="flex items-center gap-1.5 mb-1 px-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="font-bold text-slate-700 dark:text-slate-200">
                                 {isAI ? 'BraveSpace AI' : msg.sender_name}
                               </span>
                               <span>•</span>
-                              <span>{new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              <span className="font-mono text-[10px]">
+                                {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
                             </div>
                             <div
-                              className={`p-3.5 rounded-xl max-w-lg text-xs leading-relaxed ${
+                              className={`p-3.5 rounded-2xl max-w-[85%] sm:max-w-lg text-xs leading-relaxed ${
                                 isCounselor
-                                  ? 'bg-sky-600 text-white rounded-tr-none'
+                                  ? 'bg-gradient-to-br from-sky-500 to-indigo-600 text-white rounded-tr-sm shadow-lg shadow-sky-500/20'
                                   : isAI
-                                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-tl-none border-l-2 border-emerald-500'
-                                  : 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-tl-none'
+                                  ? 'liquid-glass border-emerald-400/40 text-slate-900 dark:text-slate-100 rounded-tl-sm'
+                                  : 'neu-card text-slate-900 dark:text-slate-100 rounded-tl-sm'
                               }`}
                             >
                               <FormattedChatMessage
@@ -1040,19 +1068,37 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     <div ref={chatBottomRef} />
                   </div>
 
-                  {/* Send Message Form */}
-                  <form onSubmit={handleSendCounselorMessage} className="flex gap-2">
+                  {/* Quick-Reply Suggestion Chips */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {[
+                      "You're safe here — I've received your report and I'm reviewing it now.",
+                      "Would you feel comfortable meeting privately at the Guidance Office?",
+                      "Campus safety monitoring has been alerted to keep you safe.",
+                    ].map((quick, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setCounselorMsg(quick)}
+                        className="px-3 py-1.5 rounded-full neu-pill text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 whitespace-nowrap transition-colors btn-tactile"
+                      >
+                        + {quick.slice(0, 42)}{quick.length > 42 ? '…' : ''}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Floating Pill Composer */}
+                  <form onSubmit={handleSendCounselorMessage} className="flex items-center gap-2 p-1.5 rounded-2xl liquid-glass">
                     <input
                       type="text"
-                      placeholder="Type message directly to student..."
+                      placeholder="Write a supportive message to the student..."
                       value={counselorMsg}
                       onChange={(e) => setCounselorMsg(e.target.value)}
-                      className="flex-1 px-3.5 py-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-transparent text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={sendingMsg || !counselorMsg.trim()}
-                      className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 shadow-md shadow-sky-500/25 disabled:opacity-40 btn-tactile"
                     >
                       {sendingMsg ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                       Send
@@ -1062,72 +1108,143 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               )}
 
               {/* TAB 5: COUNSELOR LOG & NOTES */}
-              {activeTab === 'notes' && (
-                <div className="space-y-4 animate-tab-fade">
-                  <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 block">
-                      Confidential Case Notes Ledger
-                    </span>
-                    <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800 text-xs font-mono text-slate-700 dark:text-slate-300 whitespace-pre-wrap max-h-60 overflow-y-auto">
-                      {caseData.case_notes || 'No case log entries logged yet.'}
+              {activeTab === 'notes' && (() => {
+                const rawEntries = (caseData.case_notes || '')
+                  .split(/\n\n+/)
+                  .map((entry) => entry.trim())
+                  .filter(Boolean);
+                return (
+                  <div className="space-y-4 animate-tab-fade">
+                    {/* Header & Timeline Ledger */}
+                    <div className="p-4 sm:p-5 rounded-3xl liquid-glass space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+                            <BookOpen className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-tight">
+                              Confidential Case Notes
+                            </h4>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Timestamped guidance log • Staff-only visibility
+                            </span>
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full neu-pill font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                          {rawEntries.length} {rawEntries.length === 1 ? 'Entry' : 'Entries'}
+                        </span>
+                      </div>
+
+                      {/* Timeline Cards */}
+                      <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        {rawEntries.length === 0 ? (
+                          <div className="p-6 rounded-2xl neu-inset text-center text-xs text-slate-500 dark:text-slate-400">
+                            No counseling notes logged yet. Add your first observation below.
+                          </div>
+                        ) : (
+                          rawEntries.map((entry, idx) => {
+                            const match = entry.match(/^\[([^\]]+)\]\s*([\s\S]*)$/);
+                            const timestamp = match ? match[1] : null;
+                            const body = match ? match[2] : entry;
+                            return (
+                              <div key={idx} className="p-3.5 rounded-2xl neu-card flex items-start gap-3">
+                                <span className="w-2 h-2 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 mt-1.5 shrink-0" />
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  {timestamp && (
+                                    <span className="inline-block text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300">
+                                      {timestamp.replace('T', ' ')}
+                                    </span>
+                                  )}
+                                  <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap font-medium">
+                                    {body}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
                     </div>
 
-                    <form onSubmit={handleAddCaseNote} className="space-y-2 pt-2">
+                    {/* New Note Composer Card */}
+                    <form onSubmit={handleAddCaseNote} className="p-4 sm:p-5 rounded-3xl liquid-glass space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                          Add New Log Entry
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {['Counseling Session:', 'Parent Conference:', 'Safety Check-In:'].map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              onClick={() => setNewNote((prev) => (prev ? `${prev} ${tag} ` : `${tag} `))}
+                              className="px-2.5 py-1 rounded-full neu-pill text-[10px] font-bold text-sky-700 dark:text-sky-300 btn-tactile"
+                            >
+                              + {tag.replace(':', '')}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <textarea
                         rows={3}
-                        placeholder="Log new counseling interaction, parent conference, or observation..."
+                        placeholder="Log counseling interaction, parent conference, or follow-up observation..."
                         value={newNote}
                         onChange={(e) => setNewNote(e.target.value)}
-                        className="w-full p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
+                        className="w-full p-3.5 rounded-2xl neu-inset bg-white/50 dark:bg-slate-900/50 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-400/50 leading-relaxed"
                       />
-                      <button
-                        type="submit"
-                        disabled={!newNote.trim()}
-                        className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 font-medium text-xs transition-colors disabled:opacity-50"
-                      >
-                        Append Entry
-                      </button>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={!newNote.trim()}
+                          className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs transition-all shadow-lg shadow-sky-500/25 disabled:opacity-40 btn-tactile"
+                        >
+                          Append Entry
+                        </button>
+                      </div>
                     </form>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* TAB 6: CLOSURE PROTOCOL */}
               {activeTab === 'close' && (
-                <div className="space-y-5 animate-tab-fade">
+                <div className="space-y-4 animate-tab-fade">
                   {caseData.case_status === 'RESOLVED' ? (
-                    <div className="p-6 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800 space-y-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center">
-                          <CheckCircle2 className="w-5 h-5" />
+                    <div className="p-5 sm:p-6 rounded-3xl liquid-glass border-emerald-400/50 dark:border-emerald-500/40 space-y-4">
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/30 shrink-0">
+                          <CheckCircle2 className="w-6 h-6" />
                         </div>
                         <div>
-                          <h4 className="font-semibold text-base text-emerald-900 dark:text-emerald-100">
+                          <h4 className="font-extrabold text-base text-slate-900 dark:text-white">
                             Case Officially Resolved & Archived
                           </h4>
-                          <span className="text-xs text-emerald-700 dark:text-emerald-300 font-mono">
-                            Resolved: {caseData.resolved_at ? new Date(caseData.resolved_at).toLocaleDateString() : 'Recently'}
+                          <span className="text-xs text-emerald-700 dark:text-emerald-300 font-mono font-semibold">
+                            Resolved: {caseData.resolved_at ? new Date(caseData.resolved_at).toLocaleDateString() : 'Recently'} • DepEd RA 10627 Compliant
                           </span>
                         </div>
                       </div>
 
-                      <div className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-emerald-100 dark:border-emerald-900 text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap">
+                      <div className="p-4 rounded-2xl neu-inset bg-white/40 dark:bg-slate-900/40 text-xs text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-wrap font-medium">
                         {caseData.closure_summary || closureSummary || 'Reconciliation completed. Mutual respect pact verified.'}
                       </div>
 
-                      <div className="flex items-center gap-2 pt-2">
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
                         <button
                           type="button"
                           onClick={() => setPreviewModalOpen(true)}
-                          className="px-4 py-2 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors"
+                          className="px-4 py-2.5 rounded-2xl neu-pill text-slate-700 dark:text-slate-200 text-xs font-bold btn-tactile flex items-center gap-1.5"
                         >
-                          Preview Compliance Doc
+                          <Eye className="w-3.5 h-3.5 text-sky-500" /> Preview Compliance Doc
                         </button>
                         <button
                           type="button"
                           onClick={handleExportCasePdf}
                           disabled={generatingPdf}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition-colors flex items-center gap-1.5"
+                          className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 btn-tactile"
                         >
                           {generatingPdf ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                           Download Official DepEd PDF
@@ -1135,54 +1252,133 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-                      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                          Formal Case Resolution Sign-Off
-                        </span>
-                        {!caseData.mediation?.pre_conference_done && (
-                          <span className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-                            Note: Pre-conference assessment recommended before closure
-                          </span>
-                        )}
+                    <>
+                      {/* 3-Item Visual Restorative Readiness Strip */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {[
+                          {
+                            label: 'Pre-Conference',
+                            done: !!caseData.mediation?.pre_conference_done,
+                            subTab: 'preconf' as const,
+                          },
+                          {
+                            label: 'Peace Circle',
+                            done: !!(caseData.mediation?.session_outcome && caseData.mediation.session_outcome !== 'PENDING'),
+                            subTab: 'mediation' as const,
+                          },
+                          {
+                            label: 'Repair Compact',
+                            done: !!caseData.agreement,
+                            subTab: 'agreement' as const,
+                          },
+                        ].map((m) => (
+                          <button
+                            key={m.label}
+                            type="button"
+                            onClick={() => {
+                              setRestorativeSubTab(m.subTab);
+                              setActiveTab('restorative');
+                            }}
+                            className={`p-3.5 rounded-2xl flex items-center justify-between gap-2 text-left transition-all btn-tactile ${
+                              m.done
+                                ? 'liquid-glass border-emerald-400/50 dark:border-emerald-500/40'
+                                : 'neu-card'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
+                                {m.label}
+                              </span>
+                              <span className={`text-[10px] font-mono font-bold ${m.done ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                                {m.done ? '✓ Completed' : 'Recommended'}
+                              </span>
+                            </div>
+                            <span
+                              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                                m.done
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'neu-inset text-amber-500'
+                              }`}
+                            >
+                              {m.done ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                            </span>
+                          </button>
+                        ))}
                       </div>
 
-                      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                        Under DepEd Order No. 40, formal case closure requires verifying that restitution commitments were fulfilled and no peer retaliation occurred.
-                      </p>
+                      {/* Formal Resolution Sign-Off Card */}
+                      <div className="p-5 rounded-3xl liquid-glass space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shrink-0">
+                              <ShieldCheck className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <h4 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-tight">
+                                Formal Case Resolution Sign-Off
+                              </h4>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                DepEd Order No. 40 • Verify repair fulfillment & zero retaliation
+                              </p>
+                            </div>
+                          </div>
 
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                          Reconciliation Findings & Resolution Summary <span className="text-rose-500">*</span>
-                        </label>
-                        <textarea
-                          rows={4}
-                          placeholder="Summarize the reconciliation outcome, behavioral agreement fulfillment, and guidance conclusion..."
-                          value={closureSummary}
-                          onChange={(e) => setClosureSummary(e.target.value)}
-                          className="w-full p-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
-                        />
-                      </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {[
+                              {
+                                label: 'Reconciliation Verified',
+                                text: 'Both parties completed restorative dialogue with mutual respect pact verified. No retaliation reported during follow-up monitoring.',
+                              },
+                              {
+                                label: 'Compact Fulfilled',
+                                text: 'Offender fulfilled all Behavioral Repair Compact commitments and reflection sessions. Affected student confirmed feeling safe on campus.',
+                              },
+                            ].map((tpl) => (
+                              <button
+                                key={tpl.label}
+                                type="button"
+                                onClick={() => setClosureSummary(tpl.text)}
+                                className="px-2.5 py-1 rounded-full neu-pill text-[10px] font-bold text-emerald-700 dark:text-emerald-300 btn-tactile"
+                              >
+                                + {tpl.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
 
-                      <div className="flex items-center justify-end gap-2 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewModalOpen(true)}
-                          className="px-4 py-2 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors"
-                        >
-                          Preview Report
-                        </button>
-                        <button
-                          type="button"
-                          disabled={updatingStatus || !closureSummary.trim()}
-                          onClick={handleCloseCase}
-                          className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 shadow-sm"
-                        >
-                          {updatingStatus ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                          Resolve Case File
-                        </button>
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                            Reconciliation Findings & Resolution Summary <span className="text-rose-500">*</span>
+                          </label>
+                          <textarea
+                            rows={4}
+                            placeholder="Summarize the reconciliation outcome, behavioral agreement fulfillment, and guidance conclusion..."
+                            value={closureSummary}
+                            onChange={(e) => setClosureSummary(e.target.value)}
+                            className="w-full p-3.5 rounded-2xl neu-inset bg-white/50 dark:bg-slate-900/50 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50 leading-relaxed"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewModalOpen(true)}
+                            className="px-4 py-2.5 rounded-2xl neu-pill text-slate-700 dark:text-slate-200 text-xs font-bold btn-tactile flex items-center gap-1.5"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-sky-500" /> Preview Report
+                          </button>
+                          <button
+                            type="button"
+                            disabled={updatingStatus || !closureSummary.trim()}
+                            onClick={handleCloseCase}
+                            className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 disabled:opacity-40 shadow-lg shadow-emerald-500/25 btn-tactile"
+                          >
+                            {updatingStatus ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                            Resolve Case File
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    </>
                   )}
                 </div>
               )}

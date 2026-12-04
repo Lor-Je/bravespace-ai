@@ -43,7 +43,7 @@ export const FormattedChatMessage: React.FC<FormattedChatMessageProps> = ({
     return parts.map((part, idx) => {
       if (part.startsWith('**') && part.endsWith('**')) {
         return (
-          <strong key={idx} className="font-bold text-slate-950 dark:text-white tracking-wide">
+          <strong key={idx} className={`font-bold tracking-wide ${isCounselor ? 'text-white' : 'text-slate-950 dark:text-white'}`}>
             {part.slice(2, -2)}
           </strong>
         );
@@ -96,7 +96,7 @@ export const FormattedChatMessage: React.FC<FormattedChatMessageProps> = ({
   const paragraphBlocks = formatParagraphBlocks(text);
 
   return (
-    <div className="space-y-3.5 text-xs sm:text-[13px] leading-relaxed text-slate-800 dark:text-slate-200">
+    <div className={`space-y-2.5 text-xs sm:text-[13px] leading-relaxed ${isCounselor ? 'text-white' : 'text-slate-800 dark:text-slate-200'}`}>
       {paragraphBlocks.map((block, pIdx) => {
         // Check if block contains bullet points
         const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
@@ -138,7 +138,11 @@ export const FormattedChatMessage: React.FC<FormattedChatMessageProps> = ({
           <p
             key={pIdx}
             className={`text-xs sm:text-[13px] leading-relaxed ${
-              pIdx === 0
+              isCounselor
+                ? pIdx === 0
+                  ? 'text-white font-semibold'
+                  : 'text-sky-50/95 font-normal'
+                : pIdx === 0
                 ? 'text-slate-950 dark:text-white font-bold text-[13.5px]'
                 : 'text-slate-700 dark:text-slate-300 font-medium'
             }`}

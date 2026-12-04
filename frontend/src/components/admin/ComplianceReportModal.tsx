@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
 import { ComplianceHistoryItem } from '../../types';
 import {
-  FileText, Download, CheckCircle2, AlertCircle, RefreshCw,
-  Sparkles, Calendar, School, ShieldCheck, X, Eye
+  FileText, Download, CheckCircle2, RefreshCw,
+  School, ShieldCheck, X, Eye, Check
 } from 'lucide-react';
 import { ComplianceReportPreviewModal } from '../common/ComplianceReportPreviewModal';
 
@@ -72,85 +73,107 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-fade-in overflow-y-auto">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 sm:p-8 flex flex-col max-h-[90vh] overflow-y-auto border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 animate-modal-pop">
-        
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/60 backdrop-blur-lg animate-backdrop overflow-y-auto">
+      <div className="relative w-full max-w-2xl my-auto rounded-3xl liquid-glass shadow-[0_32px_90px_-16px_rgba(15,23,42,0.45)] flex flex-col max-h-[90dvh] overflow-hidden text-slate-900 dark:text-slate-100 animate-modal-pop">
+        {/* Top Aurora Sheen */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-r from-sky-400/15 via-indigo-400/10 to-emerald-400/15 blur-xl"
+        />
+
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="relative z-10 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/50 dark:border-white/10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-base text-slate-900 dark:text-white">
+              <h3 className="font-extrabold text-base text-slate-900 dark:text-white leading-tight">
                 Compliance Report Generator
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Generate official DepEd Order No. 40 / RA 10627 compliance documentation.
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Official DepEd Order No. 40 / RA 10627 & College OSA documentation
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+            className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors btn-tactile"
+            aria-label="Close modal"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Generator Form */}
-        <div className="py-5 space-y-5">
-          <div>
-            <label className="block font-medium text-xs text-slate-700 dark:text-slate-300 mb-2">
-              Select Framework
+        {/* Scrollable Body */}
+        <div className="relative z-10 p-5 sm:p-6 overflow-y-auto space-y-5">
+          {/* Framework Picker */}
+          <div className="space-y-2">
+            <label className="block font-bold text-xs text-slate-800 dark:text-slate-200">
+              Select Compliance Framework
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setReportType('DEPED_RA10627')}
-                className={`p-3.5 rounded-xl border text-left transition-all ${
+                className={`p-4 rounded-2xl text-left transition-all btn-tactile ${
                   reportType === 'DEPED_RA10627'
-                    ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-700'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    ? 'liquid-glass border-emerald-400/60 dark:border-emerald-500/50'
+                    : 'neu-card opacity-80 hover:opacity-100'
                 }`}
               >
-                <div className="font-semibold text-xs text-emerald-800 dark:text-emerald-300 mb-1 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" /> DepEd RA 10627 Official PDF
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="font-bold text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" /> DepEd RA 10627 PDF
+                  </span>
+                  {reportType === 'DEPED_RA10627' && (
+                    <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </span>
+                  )}
                 </div>
-                <p className="text-[11px] text-slate-500 leading-snug">
-                  Child Protection Committee (CPC) incident report and restorative justice log.
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  Child Protection Committee (CPC) incident report & restorative log.
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setReportType('COLLEGE_OSA')}
-                className={`p-3.5 rounded-xl border text-left transition-all ${
+                className={`p-4 rounded-2xl text-left transition-all btn-tactile ${
                   reportType === 'COLLEGE_OSA'
-                    ? 'bg-sky-50/60 dark:bg-sky-950/30 border-sky-400 dark:border-sky-700'
-                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    ? 'liquid-glass border-sky-400/60 dark:border-sky-500/50'
+                    : 'neu-card opacity-80 hover:opacity-100'
                 }`}
               >
-                <div className="font-semibold text-xs text-sky-800 dark:text-sky-300 mb-1 flex items-center gap-1.5">
-                  <School className="w-4 h-4" /> College OSA Grievance PDF
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="font-bold text-xs text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
+                    <School className="w-4 h-4" /> College OSA PDF
+                  </span>
+                  {reportType === 'COLLEGE_OSA' && (
+                    <span className="w-5 h-5 rounded-full bg-sky-500 text-white flex items-center justify-center">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </span>
+                  )}
                 </div>
-                <p className="text-[11px] text-slate-500 leading-snug">
-                  Higher Education Student Conduct & disciplinary record summary.
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  Higher Education Student Conduct & grievance summary.
                 </p>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-medium text-xs text-slate-700 dark:text-slate-300 mb-1.5">
+          {/* Selectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label className="block font-bold text-xs text-slate-800 dark:text-slate-200">
                 Reporting Period
               </label>
               <select
                 value={reportPeriod}
                 onChange={(e) => setReportPeriod(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3.5 py-2.5 rounded-xl neu-inset bg-white/60 dark:bg-slate-900/60 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-400/50"
               >
                 <option value="SY 2025-2026 Quarter 1">SY 2025-2026 - 1st Quarter</option>
                 <option value="SY 2025-2026 Quarter 2">SY 2025-2026 - 2nd Quarter</option>
@@ -159,14 +182,14 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block font-medium text-xs text-slate-700 dark:text-slate-300 mb-1.5">
-                Target Institution Campus
+            <div className="space-y-1.5">
+              <label className="block font-bold text-xs text-slate-800 dark:text-slate-200">
+                Institution Campus
               </label>
               <select
                 value={schoolId}
                 onChange={(e) => setSchoolId(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3.5 py-2.5 rounded-xl neu-inset bg-white/60 dark:bg-slate-900/60 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-400/50"
               >
                 {schools.length > 0 ? (
                   schools.map((s) => (
@@ -187,11 +210,11 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-2">
+          <div className="flex flex-col sm:flex-row items-center justify-end gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setPreviewCaseId(1)}
-              className="w-full sm:w-auto px-4 py-2 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 transition-colors flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto px-4 py-2.5 rounded-2xl neu-pill text-slate-700 dark:text-slate-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5 btn-tactile"
             >
               <Eye className="w-3.5 h-3.5 text-sky-500" />
               Preview Document
@@ -200,7 +223,7 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
             <button
               onClick={handleGenerate}
               disabled={loading}
-              className="w-full sm:w-auto px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-sky-500/25 btn-tactile"
             >
               {loading ? (
                 <>
@@ -218,15 +241,15 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
 
           {/* Generated Result Notice */}
           {generatedPdf && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row items-center justify-between gap-3 animate-fade-in text-xs">
+            <div className="p-4 rounded-2xl liquid-glass border-emerald-400/60 flex flex-col sm:flex-row items-center justify-between gap-3 animate-fade-in text-xs">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                 <div>
-                  <span className="font-semibold text-slate-900 dark:text-white block">
+                  <span className="font-bold text-slate-900 dark:text-white block">
                     {generatedPdf.filename}
                   </span>
-                  <span className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                    PDF ready for review and printing.
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-medium">
+                    PDF ready for official review and printing.
                   </span>
                 </div>
               </div>
@@ -236,60 +259,60 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
                 target="_blank"
                 rel="noreferrer"
                 download
-                className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition-colors flex items-center gap-1.5 shadow-sm shrink-0"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs transition-all flex items-center gap-1.5 shadow-md shrink-0 btn-tactile"
               >
                 <Download className="w-3.5 h-3.5" /> Download
               </a>
             </div>
           )}
-        </div>
 
-        {/* Compliance History Archive */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-          <h4 className="font-semibold text-xs text-slate-700 dark:text-slate-300 mb-2.5">
-            Previous Generated Reports
-          </h4>
+          {/* Compliance History Archive */}
+          <div className="pt-4 border-t border-white/40 dark:border-white/10 space-y-2.5">
+            <h4 className="font-extrabold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Previous Generated Reports
+            </h4>
 
-          {loadingHistory ? (
-            <div className="py-4 text-center text-xs text-slate-400 font-mono">Loading archive...</div>
-          ) : history.length === 0 ? (
-            <p className="text-xs text-slate-400 italic">No previous compliance exports found.</p>
-          ) : (
-            <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
-              {history.map((h) => (
-                <div
-                  key={h.compliance_id}
-                  className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div className="truncate">
-                    <span className="font-medium text-slate-800 dark:text-slate-200 block truncate">{h.filename}</span>
-                    <span className="text-[11px] text-slate-400 font-mono">
-                      {h.report_period} • {new Date(h.generated_at).toLocaleDateString()}
-                    </span>
+            {loadingHistory ? (
+              <div className="py-4 text-center text-xs text-slate-400 font-mono">Loading archive...</div>
+            ) : history.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 italic">No previous compliance exports found.</p>
+            ) : (
+              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                {history.map((h) => (
+                  <div
+                    key={h.compliance_id}
+                    className="p-3 rounded-2xl neu-card flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">{h.filename}</span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                        {h.report_period} • {new Date(h.generated_at).toLocaleDateString()}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewCaseId(1)}
+                        className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-sky-600 transition-colors btn-tactile"
+                        title="Preview"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <a
+                        href={h.download_url}
+                        download
+                        className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-emerald-600 transition-colors btn-tactile"
+                        title="Download"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
                   </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewCaseId(1)}
-                      className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                      title="Preview"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                    <a
-                      href={h.download_url}
-                      download
-                      className="p-1.5 rounded-md hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-                      title="Download"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </a>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -301,6 +324,7 @@ export const ComplianceReportModal: React.FC<ComplianceReportModalProps> = ({
           onClose={() => setPreviewCaseId(null)}
         />
       )}
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
 import { User } from '../../types';
 import {
-  Users, UserPlus, Shield, CheckCircle2, AlertCircle, RefreshCw,
-  Mail, X
+  Users, UserPlus, AlertCircle, RefreshCw, Mail, X, ShieldCheck
 } from 'lucide-react';
 
 export const StaffManagement: React.FC = () => {
@@ -52,8 +52,8 @@ export const StaffManagement: React.FC = () => {
         last_name: lastName.trim(),
         email: email.trim(),
         password: password.trim(),
-        role: role,
-        department: department,
+        role,
+        department,
       });
       setShowAddModal(false);
       setFirstName('');
@@ -79,231 +79,348 @@ export const StaffManagement: React.FC = () => {
     }
   };
 
+  const activeCount = staffList.filter((u) => u.is_active).length;
+  const counselorCount = staffList.filter((u) => u.role === 'Counselor').length;
+
+  const getDeptLabel = (dept?: string) =>
+    dept === 'K12_BasicEd'
+      ? 'DepEd K-12 CPC'
+      : dept === 'College_OSA'
+      ? 'College OSA'
+      : 'University System Admin';
+
   return (
-    <div className="space-y-6 animate-fade-in max-w-6xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Users className="w-6 h-6 text-sky-500" />
-            Staff & Counselor Access Registry
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Manage authorized guidance counselors, campus departments, and access credentials.
-          </p>
+    <div className="space-y-5 sm:space-y-6 animate-fade-in max-w-6xl mx-auto pb-8">
+      {/* Liquid Glass Header */}
+      <div className="relative overflow-hidden p-5 sm:p-6 rounded-3xl liquid-glass flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-16 -right-12 w-52 h-52 rounded-full bg-gradient-to-br from-sky-400/20 via-indigo-400/15 to-cyan-300/10 blur-3xl"
+        />
+        <div className="relative z-10 flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-[10px] font-mono font-bold text-sky-600 dark:text-sky-400 uppercase tracking-widest">
+              Access Control & Jurisdiction
+            </span>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight mt-0.5">
+              Staff & Counselor Registry
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Manage authorized guidance counselors, campus departments, and active access.
+            </p>
+          </div>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition-colors flex items-center gap-2 self-start sm:self-center shadow-sm"
-        >
-          <UserPlus className="w-4 h-4" /> Authorize New Staff Member
-        </button>
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <span className="px-3 py-1.5 rounded-full neu-pill text-xs font-bold text-slate-700 dark:text-slate-200">
+              {activeCount}/{staffList.length} Active
+            </span>
+            <span className="px-3 py-1.5 rounded-full neu-pill text-xs font-bold text-sky-700 dark:text-sky-300">
+              {counselorCount} Counselors
+            </span>
+          </div>
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-lg shadow-sky-500/25 btn-tactile"
+          >
+            <UserPlus className="w-4 h-4" /> Authorize Staff
+          </button>
+        </div>
       </div>
 
-      {/* Staff Table */}
-      <div className="rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="py-16 text-center text-xs text-slate-400 font-mono">
-            <RefreshCw className="w-6 h-6 text-sky-500 animate-spin mx-auto mb-2" />
-            Loading staff directory...
+      {/* Staff Directory */}
+      {loading ? (
+        <div className="py-16 text-center text-xs text-slate-500 dark:text-slate-400 font-mono">
+          <div className="w-12 h-12 rounded-2xl liquid-glass flex items-center justify-center mx-auto mb-3">
+            <RefreshCw className="w-5 h-5 text-sky-500 animate-spin" />
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200 dark:border-slate-800">
-                <tr>
-                  <th className="p-4">Staff Member</th>
-                  <th className="p-4">Role</th>
-                  <th className="p-4">Department Unit</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {staffList.map((user) => (
-                  <tr key={user.user_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
-                    <td className="p-4">
-                      <div className="font-semibold text-slate-900 dark:text-white text-xs">
-                        {user.first_name} {user.last_name}
+          Loading staff directory...
+        </div>
+      ) : (
+        <>
+          {/* Mobile Liquid Glass Cards */}
+          <div className="space-y-3 sm:hidden">
+            {staffList.map((user) => {
+              const initials = `${user.first_name?.[0] || ''}${user.last_name?.[0] || ''}`.toUpperCase();
+              return (
+                <div key={user.user_id} className="p-4 rounded-3xl liquid-glass space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                        {initials}
                       </div>
-                      <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5 font-mono">
-                        <Mail className="w-3.5 h-3.5 text-sky-500" /> {user.email}
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white text-sm truncate">
+                          {user.first_name} {user.last_name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                          {user.email}
+                        </div>
                       </div>
-                    </td>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border shrink-0 ${
+                        user.is_active
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/40'
+                          : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/40'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${user.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                      {user.is_active ? 'ACTIVE' : 'PAUSED'}
+                    </span>
+                  </div>
 
-                    <td className="p-4">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${
-                        user.role === 'Admin'
-                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                          : 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
-                      }`}>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/40 dark:border-white/10">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-full neu-pill text-[11px] font-bold text-sky-700 dark:text-sky-300">
                         {user.role}
                       </span>
-                    </td>
-
-                    <td className="p-4">
-                      <span className="font-medium text-slate-700 dark:text-slate-300 text-xs">
-                        {user.department === 'K12_BasicEd'
-                          ? 'DepEd K-12 Basic Ed'
-                          : user.department === 'College_OSA'
-                          ? 'Office of Student Affairs'
-                          : 'University System Admin'}
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        {getDeptLabel(user.department)}
                       </span>
-                    </td>
+                    </div>
+                    <button
+                      onClick={() => handleToggleStatus(user)}
+                      className={`px-3 py-1.5 rounded-xl neu-pill text-xs font-bold transition-colors btn-tactile ${
+                        user.is_active ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                      }`}
+                    >
+                      {user.is_active ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
 
-                    <td className="p-4">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-medium ${
-                        user.is_active
-                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${user.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                        {user.is_active ? 'ACTIVE' : 'SUSPENDED'}
-                      </span>
-                    </td>
-
-                    <td className="p-4 text-right">
-                      <button
-                        onClick={() => handleToggleStatus(user)}
-                        className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                          user.is_active
-                            ? 'text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-700'
-                            : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {user.is_active ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
+          {/* Desktop Frosted Liquid Glass Table */}
+          <div className="hidden sm:block rounded-3xl liquid-glass overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-white/40 dark:bg-slate-900/40 text-slate-500 dark:text-slate-400 uppercase font-bold text-[10px] tracking-widest border-b border-white/50 dark:border-white/10">
+                  <tr>
+                    <th className="px-5 py-4">Staff Member</th>
+                    <th className="px-5 py-4">Role</th>
+                    <th className="px-5 py-4">Department Unit</th>
+                    <th className="px-5 py-4">Status</th>
+                    <th className="px-5 py-4 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                </thead>
+                <tbody className="divide-y divide-white/40 dark:divide-white/10">
+                  {staffList.map((user) => {
+                    const initials = `${user.first_name?.[0] || ''}${user.last_name?.[0] || ''}`.toUpperCase();
+                    return (
+                      <tr key={user.user_id} className="hover:bg-white/40 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className={`w-9 h-9 rounded-2xl text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-sm ${
+                                user.role === 'Admin'
+                                  ? 'bg-gradient-to-br from-amber-500 to-orange-500'
+                                  : 'bg-gradient-to-br from-sky-500 to-indigo-600'
+                              }`}
+                            >
+                              {initials}
+                            </div>
+                            <div>
+                              <div className="font-bold text-slate-900 dark:text-white text-xs">
+                                {user.first_name} {user.last_name}
+                              </div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 font-mono">
+                                <Mail className="w-3 h-3 text-sky-500" /> {user.email}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
 
-      {/* Add Staff Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 sm:p-7 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 animate-modal-pop">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
-              <div>
-                <h3 className="font-semibold text-base text-slate-900 dark:text-white">
-                  Authorize New Staff Member
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Provision an official counselor or admin account.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
+                        <td className="px-5 py-4">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                              user.role === 'Admin'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-400/40'
+                                : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-400/40'
+                            }`}
+                          >
+                            {user.role}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span className="px-3 py-1 rounded-full neu-pill font-semibold text-slate-700 dark:text-slate-200 text-[11px]">
+                            {getDeptLabel(user.department)}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                              user.is_active
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/40'
+                                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/40'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${user.is_active ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            {user.is_active ? 'ACTIVE' : 'SUSPENDED'}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-4 text-right">
+                          <button
+                            onClick={() => handleToggleStatus(user)}
+                            className={`px-3.5 py-1.5 rounded-xl neu-pill text-xs font-bold transition-colors btn-tactile ${
+                              user.is_active
+                                ? 'text-rose-600 dark:text-rose-400 hover:text-rose-700'
+                                : 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700'
+                            }`}
+                          >
+                            {user.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-
-            {error && (
-              <div className="mb-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleCreateStaff} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">First Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Last Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Institutional Email</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="counselor@university.edu"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Initial Password</label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs focus:outline-none focus:border-sky-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">System Role</label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
-                  >
-                    <option value="Counselor">Guidance Counselor</option>
-                    <option value="Admin">Administrator</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">Department</label>
-                  <select
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value as any)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-sky-500"
-                  >
-                    <option value="K12_BasicEd">DepEd K-12</option>
-                    <option value="College_OSA">College / OSA</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs shadow-sm transition-colors"
-                >
-                  {submitting ? 'Creating...' : 'Create Account'}
-                </button>
-              </div>
-            </form>
           </div>
-        </div>
+        </>
       )}
+
+      {/* Portaled Liquid Glass Add Staff Modal */}
+      {showAddModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-lg animate-backdrop overflow-y-auto">
+            <div className="relative w-full max-w-md my-auto rounded-3xl liquid-glass shadow-[0_32px_90px_-16px_rgba(15,23,42,0.45)] p-6 sm:p-7 text-slate-900 dark:text-slate-100 animate-modal-pop">
+              <div className="flex items-center justify-between pb-4 border-b border-white/50 dark:border-white/10 mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-base text-slate-900 dark:text-white leading-tight">
+                      Authorize New Staff
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Provision a verified counselor or admin account
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowAddModal(false)}
+                  className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-slate-500 hover:text-rose-600 transition-colors btn-tactile"
+                  aria-label="Close modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {error && (
+                <div className="mb-4 p-3 rounded-2xl liquid-glass border-rose-400/60 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleCreateStaff} className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">First Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl neu-inset bg-white/50 dark:bg-slate-900/50 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Last Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl neu-inset bg-white/50 dark:bg-slate-900/50 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Institutional Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="counselor@bravespace.edu"
+                    className="w-full px-3.5 py-2.5 rounded-xl neu-inset bg-white/50 dark:bg-slate-900/50 text-xs focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Initial Password</label>
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full px-3.5 py-2.5 rounded-xl neu-inset bg-white/50 dark:bg-slate-900/50 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">System Role</label>
+                    <select
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as any)}
+                      className="w-full px-3 py-2.5 rounded-xl neu-inset bg-white/60 dark:bg-slate-900/60 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                    >
+                      <option value="Counselor">Guidance Counselor</option>
+                      <option value="Admin">Administrator</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">Department</label>
+                    <select
+                      value={department}
+                      onChange={(e) => setDepartment(e.target.value as any)}
+                      className="w-full px-3 py-2.5 rounded-xl neu-inset bg-white/60 dark:bg-slate-900/60 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-400/50"
+                    >
+                      <option value="K12_BasicEd">DepEd K-12</option>
+                      <option value="College_OSA">College / OSA</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-white/40 dark:border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddModal(false)}
+                    className="px-4 py-2 rounded-xl neu-pill text-xs font-bold text-slate-600 dark:text-slate-300 btn-tactile"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-bold text-xs shadow-lg shadow-sky-500/25 transition-all btn-tactile"
+                  >
+                    {submitting ? 'Creating...' : 'Create Account'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
