@@ -8,8 +8,9 @@ from app.database.connection import get_db
 from app.database.models import IncidentReport, AITriage, Case, Evidence, School, CaseMessage, User
 from app.schemas.pydantic_models import (
     ReportCreate, ReportSubmitResponse, PublicReportStatusOut,
-    CaseMessageCreate, CaseMessageOut, VoluntaryDisclosureRequest
+    CaseMessageCreate, CaseMessageOut, VoluntaryDisclosureRequest, WeeklyQuotaOut
 )
+from app.routers.auth import get_current_student, compute_weekly_quota, WEEKLY_REPORT_LIMIT
 from app.services.ai_triage import analyze_incident_report
 from app.services.audit_service import log_audit_event
 
@@ -27,27 +28,56 @@ def list_schools(db: Session = Depends(get_db)):
     schools = db.query(School).all()
     return [{"school_id": s.school_id, "name": s.name, "code": s.code, "address": s.address} for s in schools]
 
+@router.get("/quota", response_model=WeeklyQuotaOut)
+def get_student_weekly_quota(
+    current_student: User = Depends(get_current_student),
+    db: Session = Depends(get_db)
+):
+    """Returns the verified UC Main Campus student's remaining weekly report quota (max 3 per 7 days)."""
+    return compute_weekly_quota(db, current_student.user_id)
+
+
 @router.post("", response_model=ReportSubmitResponse)
 def submit_anonymous_report(
     report_in: ReportCreate,
     request: Request,
+    current_student: User = Depends(get_current_student),
     db: Session = Depends(get_db)
 ):
     """
-    Zero-Data Footprint Anonymous Bullying Intake Endpoint.
-    Automatically generates a tracking token, strips metadata, triggers AI triage,
-    creates the case file, and routes to the appropriate educational department.
+    Verified UC Main Campus Pseudonymous Bullying Intake Endpoint.
+    Requires UC Main Campus School ID authentication and enforces a strict 3-reports-per-week limit.
+    Identity remains shielded from counselors and peers under RA 10173 until voluntary disclosure.
     """
-    school = db.query(School).filter(School.school_id == report_in.school_id).first()
-    if not school:
-        # Fallback to first school
-        school = db.query(School).first()
-        if not school:
-            school = School(name="St. Jude Integrated Academy", code="SJIA-K12")
-            db.add(school)
+    # Enforce 3-reports-per-week rolling 7-day limit
+    quota = compute_weekly_quota(db, current_student.user_id)
+    if quota["reports_remaining_this_week"] <= 0:
+        reset_str = (
+            quota["next_reset_at"].strftime("%B %d, %Y at %I:%M %p UTC")
+            if quota["next_reset_at"]
+            else "7 days from your first report"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                f"Weekly report limit reached ({WEEKLY_REPORT_LIMIT} reports per 7 days). "
+                f"To protect counselors from spam floods, you can submit again after {reset_str}. "
+                "For urgent life-threatening emergencies, please use Emergency Hotlines or Campus Security immediately."
+            ),
+        )
+
+    # Strictly scope report to University of Cebu - Main Campus
+    uc_main = db.query(School).filter(School.code == "UC-MAIN").first()
+    if not uc_main:
+        uc_main = db.query(School).filter(School.school_id == current_student.school_id).first()
+    if not uc_main:
+        uc_main = db.query(School).first()
+        if not uc_main:
+            uc_main = School(name="University of Cebu - Main Campus", code="UC-MAIN")
+            db.add(uc_main)
             db.commit()
-            db.refresh(school)
-        report_in.school_id = school.school_id
+            db.refresh(uc_main)
+    report_in.school_id = uc_main.school_id
 
     # Generate unique tracking token
     token = generate_anonymous_token()
@@ -57,9 +87,10 @@ def submit_anonymous_report(
     # Determine date of incident
     date_val = report_in.date_of_incident or datetime.now().strftime("%Y-%m-%d")
 
-    # Create Incident Report
+    # Create Incident Report (linked to verified UC Main student_user_id for weekly rate-limiting)
     report = IncidentReport(
         school_id=report_in.school_id,
+        student_user_id=current_student.user_id,
         anonymous_token=token,
         title=report_in.title or f"Incident at {report_in.location}",
         description=report_in.description,
@@ -172,17 +203,20 @@ def submit_anonymous_report(
         details=f"Created anonymous report with token {token} ({triage_results['severity_level']} severity)"
     )
 
+    updated_quota = compute_weekly_quota(db, current_student.user_id)
+
     return {
         "report_id": report.report_id,
         "anonymous_token": token,
         "status": "TRIAGED",
-        "message": "Report submitted successfully with 100% anonymity.",
+        "message": "Report submitted successfully. Your UC Main enrollment was verified while keeping your identity private.",
         "severity_tier": triage_results["severity_level"],
         "threat_score": triage_results["threat_score"],
         "credibility_score": triage_results.get("credibility_score", 85),
         "authenticity_assessment": triage_results.get("authenticity_assessment", "High Reliability"),
         "categorization": triage_results["categorization"],
         "routed_department": triage_results["routed_department"],
+        "reports_remaining_this_week": updated_quota["reports_remaining_this_week"],
         "created_at": report.created_at
     }
 

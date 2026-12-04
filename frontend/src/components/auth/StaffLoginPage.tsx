@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../../api/client';
 import { User } from '../../types';
+import { BraveSpaceLogo } from '../common/BraveSpaceLogo';
 import {
   ShieldCheck, Lock, Mail, Key, ArrowLeft, LogIn, AlertCircle,
   RefreshCw, School, Users, Briefcase, Shield
@@ -67,12 +68,12 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({
         </button>
 
         {/* Login Card */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 p-6 sm:p-8 shadow-sm border border-slate-200 dark:border-slate-800">
+        <div className="rounded-3xl liquid-glass p-6 sm:p-8">
           
           {/* Institutional Header */}
-          <div className="text-center pb-5 border-b border-slate-100 dark:border-slate-800">
-            <div className="w-12 h-12 rounded-xl bg-sky-600 text-white flex items-center justify-center font-bold mx-auto mb-3 shadow-sm">
-              <ShieldCheck className="w-6 h-6" />
+          <div className="text-center pb-5 border-b border-slate-200/70 dark:border-slate-700/60">
+            <div className="inline-flex items-center justify-center p-2 rounded-2xl neu-pill mx-auto mb-3">
+              <BraveSpaceLogo size={64} animated />
             </div>
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
               University of Cebu System

@@ -37,6 +37,14 @@ htmlcov/
 .env.*
 !.env.example
 
+# Generated video render artifacts (keep explainer-video source scripts)
+BraveSpace_AI_Explainer.mp4
+explainer-video/audio/
+explainer-video/chunks/
+explainer-video/preview_frames/
+explainer-video/contact_sheet.jpg
+explainer-video/timeline.json
+
 # Uploads directory (keep seed fixtures and .gitkeep)
 backend/uploads/*
 !backend/uploads/.gitkeep

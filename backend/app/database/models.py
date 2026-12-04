@@ -31,8 +31,11 @@ class User(Base):
     last_name = Column(String(100), nullable=False)
     email = Column(String(255), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
-    role = Column(String(50), nullable=False, default="Counselor")  # "Admin", "Counselor"
+    role = Column(String(50), nullable=False, default="Counselor")  # "Admin", "Counselor", "Student"
     department = Column(String(100), nullable=False, default="K12_BasicEd")  # "K12_BasicEd", "College_OSA", "System_Admin"
+    student_id_number = Column(String(50), unique=True, index=True, nullable=True)  # e.g., 2026-0001
+    grade_section = Column(String(120), nullable=True)  # e.g., Grade 11 STEM - Curie
+    campus_code = Column(String(50), nullable=True)  # e.g., UC-MAIN
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=utc_now)
 
@@ -47,6 +50,7 @@ class IncidentReport(Base):
 
     report_id = Column(Integer, primary_key=True, index=True)
     school_id = Column(Integer, ForeignKey("schools.school_id"), nullable=False)
+    student_user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True, index=True)  # Verified UC Main student for weekly rate limit
     anonymous_token = Column(String(50), unique=True, index=True, nullable=False)  # e.g., BSA-2026-X8K92
     title = Column(String(255), nullable=True)
     description = Column(Text, nullable=False)

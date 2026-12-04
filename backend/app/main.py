@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 from app.database.connection import engine, Base
-from app.database.seed_data import seed_database
+from app.database.seed_data import seed_database, ensure_demo_students_seeded
 from app.routers import auth, reports, cases, triage, restorative, compliance, admin, evidence
 
 # Initialize DB tables and seed data
@@ -31,6 +31,22 @@ def run_schema_migrations():
             except Exception:
                 pass
             try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN student_id_number VARCHAR(50)"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN grade_section VARCHAR(120)"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN campus_code VARCHAR(50)"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE incident_reports ADD COLUMN student_user_id INTEGER"))
+            except Exception:
+                pass
+            try:
                 # Retroactively auto-quarantine any existing low-credibility troll reports
                 conn.execute(text("""
                     UPDATE cases 
@@ -46,12 +62,23 @@ def run_schema_migrations():
                 """))
             except Exception:
                 pass
+            try:
+                # Clean up any orphaned child records left behind by bulk deletes
+                conn.execute(text("DELETE FROM ai_triage WHERE report_id NOT IN (SELECT report_id FROM incident_reports)"))
+                conn.execute(text("DELETE FROM evidences WHERE report_id NOT IN (SELECT report_id FROM incident_reports)"))
+                conn.execute(text("DELETE FROM case_messages WHERE report_id NOT IN (SELECT report_id FROM incident_reports)"))
+                conn.execute(text("DELETE FROM cases WHERE report_id NOT IN (SELECT report_id FROM incident_reports)"))
+                conn.execute(text("DELETE FROM mediation_sessions WHERE case_id NOT IN (SELECT case_id FROM cases)"))
+                conn.execute(text("DELETE FROM behavioral_agreements WHERE case_id NOT IN (SELECT case_id FROM cases)"))
+            except Exception:
+                pass
     except Exception as mig_err:
         print(f"Schema migration notice: {mig_err}")
 
 run_schema_migrations()
 try:
     seed_database()
+    ensure_demo_students_seeded()
 except Exception as e:
     print(f"Database initialization notice: {e}")
 

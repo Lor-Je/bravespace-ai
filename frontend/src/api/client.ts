@@ -1,6 +1,6 @@
 import {
   User, Persona, CaseSummary, CaseDetail, PublicReportStatus,
-  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview
+  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview, WeeklyQuota
 } from '../types';
 
 const API_BASE = '/api/v1';
@@ -69,6 +69,18 @@ export const api = {
     return data;
   },
 
+  studentLogin: async (studentIdNumber: string, password: string) => {
+    const data = await request<{ access_token: string; token_type: string; user: User; weekly_quota: WeeklyQuota }>('/auth/student-login', {
+      method: 'POST',
+      body: JSON.stringify({ student_id_number: studentIdNumber, password }),
+    });
+    setStoredToken(data.access_token);
+    setStoredUser(data.user);
+    return data;
+  },
+
+  getStudentQuota: () => request<WeeklyQuota>('/reports/quota'),
+
   getProfile: () => request<User>('/auth/me'),
   getPersonas: () => request<Persona[]>('/auth/personas'),
 
@@ -83,6 +95,7 @@ export const api = {
     threat_score: number;
     categorization: string;
     routed_department: string;
+    reports_remaining_this_week?: number;
     created_at: string;
   }>('/reports', {
     method: 'POST',

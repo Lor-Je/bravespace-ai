@@ -196,7 +196,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
 
         <button
           onClick={fetchCases}
-          className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium text-xs transition-colors flex items-center gap-2 self-start sm:self-center shadow-sm"
+          className="px-3.5 py-2 rounded-xl neu-pill text-slate-700 dark:text-slate-200 font-semibold text-xs transition-all flex items-center gap-2 self-start sm:self-center btn-tactile"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-sky-500 ${loading ? 'animate-spin' : ''}`} />
           Refresh Docket
@@ -205,7 +205,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
 
       {/* Clean KPI Cards Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div className="p-4 rounded-2xl liquid-glass space-y-1 pro-card-interactive">
           <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Total Incidents</span>
           <div className="text-2xl font-bold text-slate-900 dark:text-white">
             {totalCount}
@@ -213,7 +213,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
           <span className="text-[11px] text-slate-400 block">Logged cases</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div className="p-4 rounded-2xl liquid-glass space-y-1 pro-card-interactive">
           <span className="text-xs text-rose-600 dark:text-rose-400 font-medium flex items-center gap-1">
             <AlertTriangle className="w-3.5 h-3.5" /> High Priority
           </span>
@@ -223,7 +223,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
           <span className="text-[11px] text-slate-400 block">Threat &ge; 80 / Critical</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div className="p-4 rounded-2xl liquid-glass space-y-1 pro-card-interactive">
           <span className="text-xs text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
             <Clock className="w-3.5 h-3.5" /> Active Restorative
           </span>
@@ -233,7 +233,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
           <span className="text-[11px] text-slate-400 block">Pre-conference / Circle</span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div className="p-4 rounded-2xl liquid-glass space-y-1 pro-card-interactive">
           <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5" /> Resolved
           </span>
@@ -245,19 +245,19 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
       </div>
 
       {/* Primary Intake Docket vs AI Spam Quarantine Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/70 dark:border-slate-800 pb-3">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => setActiveTab('docket')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+            className={`flex-1 sm:flex-none justify-center px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 btn-tactile whitespace-nowrap ${
               activeTab === 'docket'
                 ? 'bg-sky-600 text-white shadow-sm'
-                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+                : 'liquid-glass text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Active Intake Docket</span>
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span>Active Docket</span>
             {activeTab === 'docket' && (
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-white/20 text-white">
                 {cases.length}
@@ -268,14 +268,14 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('quarantine')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 btn-tactile ${
+            className={`flex-1 sm:flex-none justify-center px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 btn-tactile whitespace-nowrap ${
               activeTab === 'quarantine'
                 ? 'bg-amber-600 text-white shadow-sm'
-                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+                : 'liquid-glass text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
-            <span>AI Spam Quarantine</span>
+            <ShieldAlert className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'quarantine' ? 'text-white' : 'text-amber-500'}`} />
+            <span>Spam Quarantine</span>
             {quarantineCount > 0 && (
               <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
                 activeTab === 'quarantine'
@@ -309,7 +309,7 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
       )}
 
       {/* Clean Filter & Search Bar */}
-      <div className="p-3 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-sm">
+      <div className="p-3 rounded-2xl liquid-glass flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1">
           <input
             type="text"
@@ -388,48 +388,60 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
-          {filteredCases.map((c) => (
+        <div className="space-y-3">
+          {filteredCases.map((c) => {
+            const accentBar =
+              c.severity_level === 'Critical' || c.threat_score >= 80
+                ? 'from-rose-500 to-pink-500'
+                : c.severity_level === 'High' || c.threat_score >= 60
+                ? 'from-amber-400 to-orange-500'
+                : c.severity_level === 'Moderate'
+                ? 'from-sky-400 to-indigo-500'
+                : 'from-emerald-400 to-teal-500';
+
+            return (
             <div
               key={c.case_id}
               onClick={() => setSelectedCaseId(c.case_id)}
-              className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex flex-col md:flex-row md:items-center justify-between gap-4 group"
+              className="relative overflow-hidden p-4 sm:p-5 pl-5 sm:pl-6 rounded-3xl liquid-glass pro-card-interactive cursor-pointer active:translate-y-0 active:scale-[0.99] flex flex-col md:flex-row md:items-center justify-between gap-4 group"
             >
+              {/* Luminous Left Severity Accent Strip */}
+              <span
+                aria-hidden="true"
+                className={`absolute left-0 top-3 bottom-3 w-1.5 rounded-r-full bg-gradient-to-b ${accentBar}`}
+              />
+
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono font-semibold text-xs text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                  <span className="font-mono font-bold text-[11px] text-slate-700 dark:text-slate-200 neu-pill px-2.5 py-0.5 rounded-full">
                     {c.anonymous_token}
                   </span>
                   <SeverityBadge severity={c.severity_level} threatScore={c.threat_score} size="sm" />
                   {c.credibility_score !== undefined && (
-                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded border font-medium ${c.credibility_score >= 75
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                    <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-full border font-bold ${c.credibility_score >= 75
+                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-400/35'
                       : c.credibility_score >= 50
-                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
-                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800 font-bold'
+                        ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-400/35'
+                        : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-400/35'
                       }`}>
-                      Credibility: {c.credibility_score}%
+                      {c.credibility_score}% Credibility
                     </span>
                   )}
-                  <span className="text-xs text-slate-400 font-mono">
-                    {new Date(c.created_at).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                  <span className="text-[11px] text-slate-400 font-mono">
+                    {new Date(c.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' })}
                   </span>
                 </div>
 
-                <h3 className="font-semibold text-sm text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors truncate">
+                <h3 className="font-extrabold text-sm sm:text-[15px] text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors truncate">
                   {c.title || `${c.bullying_type} Bullying Incident`}
                 </h3>
 
-                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-                  {c.description}
-                </p>
-
-                <div className="flex items-center gap-2.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap pt-0.5">
-                  <span className="font-medium text-slate-700 dark:text-slate-300">{c.bullying_type} Bullying</span>
-                  <span>•</span>
-                  <span>Location: {c.location}</span>
-                  <span>•</span>
-                  <span>{c.routed_department === 'K12_BasicEd' ? 'DepEd K-12' : 'College OSA'}</span>
+                <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{c.bullying_type}</span>
+                  <span className="opacity-40">•</span>
+                  <span>{c.location}</span>
+                  <span className="opacity-40">•</span>
+                  <span className="text-sky-600 dark:text-sky-400 font-semibold">{c.routed_department === 'K12_BasicEd' ? 'DepEd K-12' : 'College OSA'}</span>
                 </div>
               </div>
 
@@ -444,11 +456,11 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
                       e.stopPropagation();
                       handleRestoreCase(c.case_id);
                     }}
-                    className="px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/80 border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98] btn-tactile disabled:opacity-50 shrink-0"
+                    className="px-3 py-1.5 rounded-xl neu-pill text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-1.5 btn-tactile disabled:opacity-50 shrink-0"
                     title="Restore this report to active counselor docket"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>{restoringCaseId === c.case_id ? 'Restoring...' : 'Restore to Active'}</span>
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{restoringCaseId === c.case_id ? 'Restoring...' : 'Restore'}</span>
                   </button>
                 )}
 
@@ -466,32 +478,33 @@ export const CaseQueue: React.FC<CaseQueueProps> = ({
                       );
                       setDismissalNotes(`Dismissed as low-credibility report (${c.credibility_score}% AI Credibility score).`);
                     }}
-                    className="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/80 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm hover:scale-[1.02] active:scale-[0.98] btn-tactile shrink-0"
+                    className="px-3 py-1.5 rounded-xl neu-pill text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1.5 btn-tactile shrink-0"
                     title="Quick dismiss this mid/low credibility report"
                   >
-                    <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
                     <span>Dismiss</span>
                   </button>
                 )}
 
-                <span className={`text-xs font-mono font-medium px-2.5 py-1 rounded-md border ${c.case_status === 'RESOLVED'
-                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                <span className={`text-[11px] font-mono font-bold px-3 py-1 rounded-full border ${c.case_status === 'RESOLVED'
+                  ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border-emerald-400/35'
                   : c.case_status === 'DISMISSED'
-                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
+                    ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border-rose-400/35'
                     : c.case_status === 'QUARANTINED'
-                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300 dark:border-amber-800 font-bold'
+                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400/45'
                     : c.case_status === 'AGREEMENT_MONITORING'
-                      ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300 border-sky-200 dark:border-sky-800'
-                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                      ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border-sky-400/35'
+                      : 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border-amber-400/35'
                   }`}>
-                  {c.case_status === 'QUARANTINED' ? 'AI QUARANTINED' : c.case_status.replace(/_/g, ' ')}
+                  {c.case_status === 'QUARANTINED' ? 'QUARANTINED' : c.case_status.replace(/_/g, ' ')}
                 </span>
-                <div className="p-1.5 rounded-lg text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
+                <div className="w-8 h-8 rounded-full neu-pill flex items-center justify-center text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors">
                   <ChevronRight className="w-4 h-4" />
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

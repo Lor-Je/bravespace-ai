@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
-import { BullyingType, IncidentFrequency, School, Evidence } from '../../types';
+import { BullyingType, IncidentFrequency, School, Evidence, User, WeeklyQuota } from '../../types';
 import {
   Shield, ShieldCheck, Upload, CheckCircle2, AlertCircle, Copy, Check,
   Sparkles, Eye, Lock, ArrowRight, ArrowLeft, RefreshCw, FileText,
@@ -10,17 +10,25 @@ import {
 } from 'lucide-react';
 
 interface ReportWizardProps {
+  studentUser: User;
+  weeklyQuota: WeeklyQuota | null;
+  onQuotaUpdated: (quota: WeeklyQuota) => void;
   onReportSubmitted: (token: string) => void;
   onNavigateToTracker: (token?: string) => void;
+  onNavigateToHotlines?: () => void;
 }
 
 export const ReportWizard: React.FC<ReportWizardProps> = ({
+  studentUser,
+  weeklyQuota,
+  onQuotaUpdated,
   onReportSubmitted,
   onNavigateToTracker,
+  onNavigateToHotlines,
 }) => {
   const [step, setStep] = useState(1);
   const [schools, setSchools] = useState<School[]>([]);
-  const [schoolId, setSchoolId] = useState<number>(1);
+  const [schoolId, setSchoolId] = useState<number>(studentUser.school_id || 1);
 
   // Form states
   const [title, setTitle] = useState('');
@@ -29,7 +37,9 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   const [location, setLocation] = useState<string>('Hallway');
   const [frequency, setFrequency] = useState<IncidentFrequency>('A few times');
   const [dateOfIncident, setDateOfIncident] = useState(new Date().toISOString().slice(0, 10));
-  const [educationalLevel, setEducationalLevel] = useState<'K12_BasicEd' | 'College_OSA'>('K12_BasicEd');
+  const [educationalLevel, setEducationalLevel] = useState<'K12_BasicEd' | 'College_OSA'>(
+    studentUser.department === 'College_OSA' ? 'College_OSA' : 'K12_BasicEd'
+  );
 
   // AI-Guided Empathetic Interview states (Module 1.2)
   const [useAiGuidedInterview, setUseAiGuidedInterview] = useState(false);
@@ -137,6 +147,15 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
       setSubmittedToken(res.anonymous_token);
       setSubmissionResult(res);
       setShowLegalWarningModal(false);
+      if (typeof res.reports_remaining_this_week === 'number') {
+        const limit = weeklyQuota?.weekly_limit ?? 3;
+        onQuotaUpdated({
+          weekly_limit: limit,
+          reports_remaining_this_week: res.reports_remaining_this_week,
+          reports_used_this_week: Math.max(0, limit - res.reports_remaining_this_week),
+          next_reset_at: weeklyQuota?.next_reset_at,
+        });
+      }
       onReportSubmitted(res.anonymous_token);
     } catch (err: any) {
       setError(err.message || 'Submission failed. Please try again.');
@@ -238,8 +257,81 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     );
   }
 
+  const remainingQuota = weeklyQuota?.reports_remaining_this_week ?? 3;
+  const weeklyLimit = weeklyQuota?.weekly_limit ?? 3;
+  const ucMainSchool = schools.find((s) => s.code === 'UC-MAIN') || schools[0];
+
+  // WEEKLY LIMIT REACHED GATE (3 reports per 7 days)
+  if (weeklyQuota && remainingQuota <= 0) {
+    return (
+      <div className="max-w-2xl mx-auto py-8 px-6 rounded-2xl bg-white dark:bg-slate-900 shadow-lg border border-amber-300 dark:border-amber-800 text-center space-y-5 animate-fade-in">
+        <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-800 flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-7 h-7" />
+        </div>
+        <div className="space-y-1.5">
+          <span className="inline-block text-[11px] font-mono font-bold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+            WEEKLY QUOTA REACHED ({weeklyLimit} / {weeklyLimit} USED)
+          </span>
+          <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
+            Maximum 3 Reports Per Week Reached
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-lg mx-auto leading-relaxed">
+            Verified UC Main Campus Student <strong className="font-mono">{studentUser.student_id_number}</strong> has already submitted 3 incident reports within the last 7 days. This limit prevents spam floods so guidance counselors can respond quickly to every student.
+          </p>
+          {weeklyQuota.next_reset_at && (
+            <p className="text-xs font-mono text-amber-700 dark:text-amber-400 pt-1">
+              Next report slot unlocks: {new Date(weeklyQuota.next_reset_at).toLocaleString()}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onNavigateToTracker()}
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm btn-tactile"
+          >
+            <Eye className="w-4 h-4" /> Track Existing Case Tokens
+          </button>
+          {onNavigateToHotlines && (
+            <button
+              type="button"
+              onClick={onNavigateToHotlines}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm btn-tactile"
+            >
+              <HeartHandshake className="w-4 h-4" /> Urgent Emergency Hotlines
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-3xl mx-auto rounded-2xl pro-card-elevated p-6 sm:p-8 shadow-pro-lg border border-pro-border animate-fade-in">
+      {/* Verified UC Main Campus Student & Weekly Quota Bar */}
+      <div className="mb-5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-bold">
+            <ShieldCheck className="w-3.5 h-3.5" /> UC Main Verified
+          </span>
+          <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+            ID: {studentUser.student_id_number}
+          </span>
+          {studentUser.grade_section && (
+            <span className="text-slate-500 dark:text-slate-400">
+              • {studentUser.grade_section}
+            </span>
+          )}
+        </div>
+        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-mono font-bold border self-start sm:self-center ${
+          remainingQuota >= 2
+            ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+        }`}>
+          Weekly Limit: {remainingQuota} / {weeklyLimit} Remaining
+        </span>
+      </div>
       {/* Wizard Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-pro-border gap-4">
         <div>
@@ -292,36 +384,29 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
         <div className="py-6 space-y-6 animate-slide-up">
           <div>
             <label className="block font-bold text-sm text-[var(--text-primary)] mb-2">
-              1. Select University of Cebu Campus
+              1. Verified Campus Jurisdiction
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {schools.map((s) => (
-                <button
-                  type="button"
-                  key={s.school_id}
-                  onClick={() => {
-                    setSchoolId(s.school_id);
-                    setEducationalLevel(s.code.includes('MAIN') || s.code.includes('METC') ? 'K12_BasicEd' : 'College_OSA');
-                  }}
-                  className={`p-4 rounded-xl border text-left transition-all btn-tactile ${schoolId === s.school_id
-                    ? 'bg-sky-500/10 border-sky-500 shadow-glow-sky'
-                    : 'bg-pro-card border-pro-border hover:bg-pro-surface hover:border-sky-400/60'
-                    }`}
-                >
-                  <div className="flex items-center gap-2.5 mb-1">
-                    <SchoolIcon className="w-4 h-4 text-sky-500 shrink-0" />
-                    <span className="font-bold text-xs text-[var(--text-primary)]">
-                      {s.name}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[var(--text-muted)] ml-6">
-                    {s.address}
-                  </p>
-                  <span className="inline-block text-[10px] font-mono font-bold text-sky-600 dark:text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded border border-sky-400/40 mt-2 ml-6">
-                    {s.code}
+            <div className="p-4 rounded-xl border-2 border-sky-500 bg-sky-500/10 flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2.5 mb-1">
+                  <SchoolIcon className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <span className="font-bold text-sm text-[var(--text-primary)]">
+                    {ucMainSchool?.name || 'University of Cebu - Main Campus'}
                   </span>
-                </button>
-              ))}
+                </div>
+                <p className="text-xs text-[var(--text-muted)] ml-6">
+                  {ucMainSchool?.address || 'Sanciangko Street, Cebu City, 6000 Cebu'}
+                </p>
+                <div className="flex items-center gap-2 mt-2 ml-6">
+                  <span className="inline-block text-[10px] font-mono font-bold text-sky-700 dark:text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded border border-sky-400/40">
+                    UC-MAIN
+                  </span>
+                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    ✓ Locked to your verified School ID enrollment
+                  </span>
+                </div>
+              </div>
+              <Lock className="w-4 h-4 text-sky-500 shrink-0 mt-1" />
             </div>
           </div>
 

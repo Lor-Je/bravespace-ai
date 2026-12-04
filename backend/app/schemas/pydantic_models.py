@@ -12,6 +12,22 @@ class LoginRequest(BaseModel):
     email: EmailStr
     password: str
 
+class StudentLoginRequest(BaseModel):
+    student_id_number: str
+    password: str
+
+class WeeklyQuotaOut(BaseModel):
+    weekly_limit: int = 3
+    reports_used_this_week: int = 0
+    reports_remaining_this_week: int = 3
+    next_reset_at: Optional[datetime] = None
+
+class StudentTokenSchema(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: "UserOut"
+    weekly_quota: WeeklyQuotaOut
+
 class UserCreate(BaseModel):
     first_name: str
     last_name: str
@@ -37,6 +53,9 @@ class UserOut(BaseModel):
     email: str
     role: str
     department: str
+    student_id_number: Optional[str] = None
+    grade_section: Optional[str] = None
+    campus_code: Optional[str] = None
     is_active: bool
     created_at: Optional[datetime]
 
@@ -45,6 +64,7 @@ class UserOut(BaseModel):
 
 # Update forward ref
 TokenSchema.update_forward_refs()
+StudentTokenSchema.update_forward_refs()
 
 # --- Report Submission Schemas ---
 class ReportCreate(BaseModel):
@@ -69,6 +89,7 @@ class ReportSubmitResponse(BaseModel):
     authenticity_assessment: Optional[str] = "High Reliability"
     categorization: str
     routed_department: str
+    reports_remaining_this_week: Optional[int] = None
     created_at: datetime
 
 # --- Student Public Status Tracker ---

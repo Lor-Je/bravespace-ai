@@ -67,7 +67,10 @@ def test_ai_triage_engine():
     assert "Cyberbullying" in cyber_result["categorization"]
 
 def test_anonymous_report_submission_and_token_lookup():
-    # Submit report
+    from app.database.connection import SessionLocal
+    from app.database.models import User, IncidentReport
+
+    # 1. Unauthenticated report submission must be rejected (401)
     payload = {
         "school_id": 1,
         "title": "Incident at Library stairs",
@@ -77,12 +80,61 @@ def test_anonymous_report_submission_and_token_lookup():
         "frequency": "Ongoing",
         "educational_level": "K12_BasicEd"
     }
-    res = client.post("/api/v1/reports", json=payload)
+    unauth_res = client.post("/api/v1/reports", json=payload)
+    assert unauth_res.status_code == 401
+
+    # 2. Non-UC-Main Campus student (UC Banilad) must be blocked (403)
+    banilad_res = client.post("/api/v1/auth/student-login", json={
+        "student_id_number": "2026-9999",
+        "password": "StudentPass123!"
+    })
+    assert banilad_res.status_code == 403
+
+    # Clear any prior test reports for student 2026-0001 using ORM cascade so no orphan rows remain
+    db = SessionLocal()
+    student = db.query(User).filter(User.student_id_number == "2026-0001").first()
+    if student:
+        for rep in db.query(IncidentReport).filter(IncidentReport.student_user_id == student.user_id).all():
+            db.delete(rep)
+        db.commit()
+    db.close()
+
+    # 3. Verified UC Main Campus student login
+    login_res = client.post("/api/v1/auth/student-login", json={
+        "student_id_number": "2026-0001",
+        "password": "StudentPass123!"
+    })
+    assert login_res.status_code == 200
+    login_data = login_res.json()
+    assert login_data["user"]["student_id_number"] == "2026-0001"
+    assert login_data["weekly_quota"]["weekly_limit"] == 3
+    assert login_data["weekly_quota"]["reports_remaining_this_week"] == 3
+    student_headers = {"Authorization": f"Bearer {login_data['access_token']}"}
+
+    # Student JWT must NOT be allowed to access counselor /cases endpoint
+    forbidden_cases = client.get("/api/v1/cases", headers=student_headers)
+    assert forbidden_cases.status_code == 403
+
+    # 4. Submit 1st report (succeeds, 2 remaining)
+    res = client.post("/api/v1/reports", json=payload, headers=student_headers)
     assert res.status_code == 200
     data = res.json()
     assert "anonymous_token" in data
     assert data["anonymous_token"].startswith("BSA-")
+    assert data["reports_remaining_this_week"] == 2
     token = data["anonymous_token"]
+
+    # 5. Submit 2nd and 3rd reports (succeed), then 4th report must be blocked with 429
+    res2 = client.post("/api/v1/reports", json=payload, headers=student_headers)
+    assert res2.status_code == 200
+    assert res2.json()["reports_remaining_this_week"] == 1
+
+    res3 = client.post("/api/v1/reports", json=payload, headers=student_headers)
+    assert res3.status_code == 200
+    assert res3.json()["reports_remaining_this_week"] == 0
+
+    res4 = client.post("/api/v1/reports", json=payload, headers=student_headers)
+    assert res4.status_code == 429
 
     # Lookup by token
     res_status = client.get(f"/api/v1/reports/status/{token}")
@@ -97,6 +149,15 @@ def test_anonymous_report_submission_and_token_lookup():
     res_msg = client.post(f"/api/v1/reports/status/{token}/messages", json=msg_payload)
     assert res_msg.status_code == 200
     assert res_msg.json()["sender_type"] == "STUDENT"
+
+    # Clean up test reports for 2026-0001 using ORM cascade so demo account stays fresh with 3/3 quota
+    db = SessionLocal()
+    student = db.query(User).filter(User.student_id_number == "2026-0001").first()
+    if student:
+        for rep in db.query(IncidentReport).filter(IncidentReport.student_user_id == student.user_id).all():
+            db.delete(rep)
+        db.commit()
+    db.close()
 
 def test_counselor_auth_and_case_management():
     # Login as K12 counselor

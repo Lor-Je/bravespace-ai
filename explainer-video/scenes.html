@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<title>BraveSpace AI - Explainer Engine</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    background: #f8fafc;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono {
+    font-family: 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+  }
+
+  /* Canvas Stage */
+  #stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+  }
+
+  /* Subtle background layers */
+  #bg-light {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 20% 20%, #e0f2fe 0%, #f8fafc 48%, #eef2ff 100%);
+    opacity: 1;
+  }
+  #bg-dark {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 35%, #1e293b 0%, #0f172a 55%, #020617 100%);
+    opacity: 0;
+  }
+  #bg-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(148, 163, 184, 0.28) 1.5px, transparent 1.5px);
+    background-size: 36px 36px;
+  }
+
+  /* Persistent Top HUD */
+  #hud-top {
+    position: absolute;
+    top: 38px;
+    left: 64px;
+    right: 64px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 40;
+  }
+  .hud-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(203, 213, 225, 0.8);
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+  }
+  .hud-brand.dark {
+    background: rgba(30, 41, 59, 0.85);
+    border-color: rgba(71, 85, 105, 0.6);
+    color: #f8fafc;
+  }
+  .hud-step-pill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 20px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(203, 213, 225, 0.8);
+    font-size: 16px;
+    font-weight: 700;
+    color: #0284c7;
+    letter-spacing: 0.08em;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+  }
+  .hud-step-pill.dark {
+    background: rgba(30, 41, 59, 0.88);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #38bdf8;
+  }
+
+  /* Bottom Caption Pill + Global Progress Bar */
+  #hud-bottom {
+    position: absolute;
+    bottom: 34px;
+    left: 64px;
+    right: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    z-index: 40;
+  }
+  #caption-pill {
+    padding: 14px 32px;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    color: #f8fafc;
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    box-shadow: 0 12px 35px rgba(2, 6, 23, 0.24);
+    text-align: center;
+    max-width: 1480px;
+  }
+  #progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.28);
+    overflow: hidden;
+  }
+  #progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0ea5e9, #6366f1, #10b981);
+    border-radius: 999px;
+  }
+
+  /* Scene Containers */
+  .scene {
+    position: absolute;
+    inset: 108px 72px 118px 72px;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .scene.active {
+    display: flex;
+  }
+
+  /* Shared UI Component Styling */
+  .card {
+    background: rgba(255, 255, 255, 0.95);
+    border: 1.5px solid #e2e8f0;
+    border-radius: 24px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+  }
+  .card-dark {
+    background: rgba(15, 23, 42, 0.88);
+    border: 1.5px solid rgba(56, 189, 248, 0.25);
+    border-radius: 24px;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+    color: #f8fafc;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .heading-xl {
+    font-size: 62px;
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+  }
+  .heading-lg {
+    font-size: 42px;
+    font-weight: 800;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+  }
+  .cursor-pointer-svg {
+    position: absolute;
+    width: 42px;
+    height: 42px;
+    z-index: 60;
+    filter: drop-shadow(0 6px 12px rgba(0,0,0,0.35));
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg-light"></div>
+  <div id="bg-dark"></div>
+  <div id="bg-grid"></div>
+
+  <!-- Top Persistent HUD -->
+  <div id="hud-top">
+    <div id="hud-brand" class="hud-brand">
+      <div style="width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#0284c7,#4f46e5);display:flex;align-items:center;justify-content:center;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <span style="font-size:19px;font-weight:800;letter-spacing:-0.01em;">BraveSpace <span style="color:#0ea5e9;">AI</span></span>
+      <span style="font-size:14px;opacity:0.65;font-weight:600;border-left:1.5px solid currentColor;padding-left:12px;">University of Cebu</span>
+    </div>
+
+    <div id="hud-step-pill" class="hud-step-pill">
+      <span id="hud-step-num" class="mono">01 / 09</span>
+      <span style="opacity:0.4;">•</span>
+      <span id="hud-step-label">THE CHALLENGE</span>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 1: INTRO ================= -->
+  <div id="scene-intro" class="scene">
+    <!-- Phase A: Problem Hook -->
+    <div id="intro-problem" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:42px;">
+      <div style="text-align:center;">
+        <span class="badge" style="background:rgba(244,63,94,0.18);color:#fda4af;border:1px solid rgba(244,63,94,0.4);font-size:18px;padding:8px 20px;">WHY TRADITIONAL REPORTING FAILS</span>
+        <h1 class="heading-xl" style="color:#ffffff;margin-top:20px;">Why Do Student Victims Stay Silent?</h1>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3, 460px);gap:30px;">
+        <div id="intro-p1" class="card-dark" style="padding:34px;border-color:rgba(244,63,94,0.35);">
+          <div style="font-size:38px;margin-bottom:14px;">🤫</div>
+          <h3 style="font-size:26px;font-weight:800;color:#fda4af;margin-bottom:10px;">Fear of Being a "Snitch"</h3>
+          <p style="font-size:19px;color:#cbd5e1;line-height:1.5;">Walking into the guidance office exposes victims to peers, inviting mockery and worse social isolation.</p>
+        </div>
+        <div id="intro-p2" class="card-dark" style="padding:34px;border-color:rgba(245,158,11,0.35);">
+          <div style="font-size:38px;margin-bottom:14px;">⚠️</div>
+          <h3 style="font-size:26px;font-weight:800;color:#fcd34d;margin-bottom:10px;">Gate Retaliation</h3>
+          <p style="font-size:19px;color:#cbd5e1;line-height:1.5;">Victims receive terrifying threats like <em>"Aabangan ka namin sa labas"</em> if they speak to teachers.</p>
+        </div>
+        <div id="intro-p3" class="card-dark" style="padding:34px;border-color:rgba(99,102,241,0.35);">
+          <div style="font-size:38px;margin-bottom:14px;">📄</div>
+          <h3 style="font-size:26px;font-weight:800;color:#a5b4fc;margin-bottom:10px;">Flawed Punitive Loops</h3>
+          <p style="font-size:19px;color:#cbd5e1;line-height:1.5;">Paper complaints sit unread, and 3-day suspensions only deepen offender resentment without healing.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Phase B: Solution Reveal -->
+    <div id="intro-hero" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;opacity:0;">
+      <div id="hero-logo-box" style="width:146px;height:146px;border-radius:38px;background:linear-gradient(135deg,#0284c7,#4f46e5);display:flex;align-items:center;justify-content:center;box-shadow:0 28px 70px rgba(14,165,233,0.42);">
+        <svg width="78" height="78" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <div style="text-align:center;">
+        <h1 style="font-size:84px;font-weight:900;letter-spacing:-0.03em;color:#0f172a;">BraveSpace <span style="color:#0ea5e9;">AI</span></h1>
+        <p style="font-size:30px;font-weight:600;color:#475569;margin-top:8px;">Anonymous Whistleblower Intake &amp; Restorative Justice Platform</p>
+        <p style="font-size:22px;font-weight:700;color:#0284c7;margin-top:8px;">Engineered for University of Cebu Campuses</p>
+      </div>
+      <div id="intro-laws" style="display:flex;gap:18px;margin-top:16px;">
+        <span class="badge" style="background:#e0f2fe;color:#0369a1;border:1.5px solid #bae6fd;font-size:19px;padding:10px 22px;">✓ Anti-Bullying Act (RA 10627)</span>
+        <span class="badge" style="background:#dcfce7;color:#15803d;border:1.5px solid #bbf7d0;font-size:19px;padding:10px 22px;">✓ DepEd Order No. 40, s. 2012</span>
+        <span class="badge" style="background:#ede9fe;color:#6d28d9;border:1.5px solid #ddd6fe;font-size:19px;padding:10px 22px;">✓ Safe Spaces Act (RA 11313)</span>
+        <span class="badge" style="background:#fef3c7;color:#b45309;border:1.5px solid #fde68a;font-size:19px;padding:10px 22px;">✓ Data Privacy Act (RA 10173)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 2: INTAKE & DETERRENCE ================= -->
+  <div id="scene-intake" class="scene">
+    <div style="width:100%;display:grid;grid-template-columns:1fr 1fr;gap:38px;align-items:center;">
+      <!-- Left: 4-Step Intake + Guided Reflection -->
+      <div id="intake-wizard" class="card" style="padding:36px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
+          <div>
+            <span class="badge" style="background:#e0f2fe;color:#0369a1;margin-bottom:8px;">ZERO-LOGIN STUDENT SANCTUARY</span>
+            <h2 class="heading-lg" style="font-size:34px;">4-Step Trauma-Informed Wizard</h2>
+          </div>
+          <span class="mono" style="font-size:15px;font-weight:700;color:#10b981;background:#ecfdf5;padding:6px 14px;border-radius:10px;border:1px solid #a7f3d0;">0 IP LOGGED</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:26px;">
+          <div style="padding:12px;border-radius:12px;background:#0ea5e9;color:white;text-align:center;font-weight:700;font-size:15px;">1. Campus</div>
+          <div style="padding:12px;border-radius:12px;background:#0ea5e9;color:white;text-align:center;font-weight:700;font-size:15px;">2. Typology</div>
+          <div style="padding:12px;border-radius:12px;background:#0284c7;color:white;text-align:center;font-weight:700;font-size:15px;box-shadow:0 0 0 3px #bae6fd;">3. Narrative</div>
+          <div style="padding:12px;border-radius:12px;background:#f1f5f9;color:#64748b;text-align:center;font-weight:700;font-size:15px;">4. Evidence</div>
+        </div>
+
+        <div style="padding:22px;border-radius:16px;background:#f0f9ff;border:1.5px solid #bae6fd;margin-bottom:22px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <span style="font-size:18px;font-weight:800;color:#0369a1;">✨ AI-Guided Reflection Mode</span>
+            <div style="width:48px;height:26px;border-radius:999px;background:#0ea5e9;position:relative;"><div style="width:20px;height:20px;border-radius:50%;background:white;position:absolute;top:3px;right:3px;"></div></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:16px;color:#334155;">
+            <div style="background:white;padding:10px 14px;border-radius:10px;border:1px solid #e0f2fe;"><strong>1. How it started:</strong> Repeated harassment near science lab hallway</div>
+            <div style="background:white;padding:10px 14px;border-radius:10px;border:1px solid #e0f2fe;"><strong>2. Words / Threats:</strong> "Papatayin ka namin pag nagsumbong ka..."</div>
+            <div style="background:white;padding:10px 14px;border-radius:10px;border:1px solid #e0f2fe;"><strong>3. Safety Need:</strong> Immediate hallway protection &amp; discreet support</div>
+          </div>
+        </div>
+
+        <!-- EXIF Purge Visual -->
+        <div id="intake-exif" style="padding:20px;border-radius:16px;background:#0f172a;color:white;position:relative;overflow:hidden;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <span style="font-size:17px;font-weight:700;color:#38bdf8;">🛡️ Pillow Privacy EXIF Scrubber</span>
+            <span id="exif-badge" class="mono" style="font-size:14px;padding:4px 12px;border-radius:8px;background:#065f46;color:#6ee7b7;font-weight:700;">PURGING...</span>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:14px;" class="mono">
+            <span id="tag-gps" style="padding:6px 10px;border-radius:8px;background:rgba(244,63,94,0.2);color:#fda4af;">GPS: 10.296° N, 123.897° E</span>
+            <span id="tag-dev" style="padding:6px 10px;border-radius:8px;background:rgba(244,63,94,0.2);color:#fda4af;">Device: iPhone 14 Pro Max</span>
+            <span id="tag-clean" style="padding:6px 10px;border-radius:8px;background:rgba(16,185,129,0.22);color:#6ee7b7;display:none;">✓ 0 GPS • 0 Device Tags Retained</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Penalty Warning Modal + Issued Token -->
+      <div style="position:relative;display:flex;flex-direction:column;gap:24px;">
+        <div id="intake-modal" class="card" style="overflow:hidden;border:2px solid #fda4af;box-shadow:0 30px 70px rgba(225,29,72,0.18);">
+          <div style="background:linear-gradient(135deg,#be123c,#e11d48);padding:20px 28px;color:white;display:flex;align-items:center;gap:14px;">
+            <div style="width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,0.2);display:flex;align-items:center;justify-content:center;font-size:22px;">⚖️</div>
+            <div>
+              <div class="mono" style="font-size:12px;letter-spacing:0.1em;opacity:0.9;">OFFICIAL NOTICE UNDER PHILIPPINE LAW</div>
+              <div style="font-size:22px;font-weight:800;">CRIMINAL &amp; INSTITUTIONAL PENALTY WARNING</div>
+            </div>
+          </div>
+          <div style="padding:26px;display:flex;flex-direction:column;gap:14px;">
+            <div style="padding:14px;border-radius:12px;background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:16px;font-weight:700;">
+              ⚠️ Anonymity protects genuine victims—NOT fake accusations.
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:15px;">
+              <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                <strong style="color:#be123c;display:block;margin-bottom:4px;">Criminal Perjury</strong>
+                Revised Penal Code Art. 183 &amp; Libel Art. 353-355
+              </div>
+              <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
+                <strong style="color:#be123c;display:block;margin-bottom:4px;">School Expulsion</strong>
+                Permanent Form 137 / TOR disciplinary sanction
+              </div>
+            </div>
+            <div id="intake-checkbox-row" style="padding:16px;border-radius:12px;background:#fff1f2;border:1.5px solid #fda4af;display:flex;align-items:center;gap:14px;font-size:16px;font-weight:700;color:#881337;">
+              <div id="intake-check" style="width:26px;height:26px;border-radius:7px;border:2px solid #e11d48;background:white;display:flex;align-items:center;justify-content:center;color:white;font-size:16px;"></div>
+              <span>I solemnly affirm this report is 100% truthful.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Token Result Banner -->
+        <div id="intake-token" class="card" style="padding:24px 30px;background:linear-gradient(135deg,#0f172a,#1e293b);color:white;border-color:#38bdf8;display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-size:14px;color:#38bdf8;font-weight:700;letter-spacing:0.08em;">ENCRYPTED TRACKING TOKEN ISSUED</div>
+            <div class="mono" style="font-size:38px;font-weight:900;letter-spacing:0.05em;margin-top:4px;color:#ffffff;">BSA-2026-X8K92</div>
+          </div>
+          <span class="badge" style="background:#10b981;color:white;font-size:17px;padding:10px 20px;">✓ Securely Submitted</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 3: MULTIMODAL AI TRIAGE ================= -->
+  <div id="scene-triage" class="scene">
+    <div style="text-align:center;margin-bottom:32px;">
+      <span class="badge" style="background:#ede9fe;color:#6d28d9;border:1px solid #ddd6fe;margin-bottom:10px;">DUAL-ENGINE MULTIMODAL AI TRIAGE</span>
+      <h2 class="heading-lg">Gemini Vision + Bilingual Cebuano / Tagalog NLP</h2>
+    </div>
+
+    <div style="width:100%;display:grid;grid-template-columns:480px 1fr 560px;gap:36px;align-items:center;">
+      <!-- Left: Raw Input -->
+      <div id="triage-input" class="card" style="padding:28px;">
+        <div style="font-size:15px;font-weight:800;color:#64748b;letter-spacing:0.06em;margin-bottom:12px;">INCOMING BILINGUAL STATEMENT</div>
+        <div style="padding:20px;border-radius:14px;background:#f8fafc;border-left:5px solid #0ea5e9;font-size:21px;font-weight:700;color:#0f172a;line-height:1.45;margin-bottom:18px;">
+          "Iya kong gibantaan nga iya kong patyon pag labas sa gate..."
+        </div>
+        <div style="padding:14px;border-radius:14px;background:#f1f5f9;border:1px solid #cbd5e1;display:flex;align-items:center;gap:14px;">
+          <div style="width:54px;height:54px;border-radius:10px;background:#1e293b;color:#38bdf8;display:flex;align-items:center;justify-content:center;font-weight:800;">OCR</div>
+          <div>
+            <div style="font-size:16px;font-weight:700;">Messenger_Chat_Proof.webp</div>
+            <div style="font-size:14px;color:#64748b;">Detected: Direct threat words + username</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: AI Brain Node -->
+      <div id="triage-brain" style="display:flex;flex-direction:column;align-items:center;gap:18px;">
+        <div style="width:160px;height:160px;border-radius:50%;background:linear-gradient(135deg,#0284c7,#7c3aed);display:flex;flex-direction:column;align-items:center;justify-content:center;color:white;box-shadow:0 0 60px rgba(124,58,237,0.35);">
+          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 10h2a4 4 0 0 1 0 8h-1"/><path d="M8 10H6a4 4 0 0 0 0 8h1"/><path d="M12 18v4"/></svg>
+          <span style="font-size:16px;font-weight:800;margin-top:6px;">GEMINI + NLP</span>
+        </div>
+        <div class="badge" style="background:#0f172a;color:#38bdf8;font-size:15px;">Bilingual Keyword Heuristics Active</div>
+      </div>
+
+      <!-- Right: Dual Gauges & Legal Classification -->
+      <div id="triage-output" class="card" style="padding:32px;display:flex;flex-direction:column;gap:24px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+          <!-- Threat Gauge -->
+          <div style="padding:20px;border-radius:18px;background:#fff1f2;border:1.5px solid #fecdd3;text-align:center;">
+            <svg width="160" height="95" viewBox="0 0 160 95">
+              <path d="M 20 85 A 60 60 0 0 1 140 85" fill="none" stroke="#ffe4e6" stroke-width="14" stroke-linecap="round"/>
+              <path id="gauge-threat" d="M 20 85 A 60 60 0 0 1 140 85" fill="none" stroke="#e11d48" stroke-width="14" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="188.5"/>
+            </svg>
+            <div id="val-threat" class="mono" style="font-size:34px;font-weight:900;color:#be123c;margin-top:-12px;">0 / 100</div>
+            <div style="font-size:15px;font-weight:800;color:#9f1239;margin-top:4px;">THREAT SCORE • CRITICAL</div>
+          </div>
+
+          <!-- Credibility Gauge -->
+          <div style="padding:20px;border-radius:18px;background:#ecfdf5;border:1.5px solid #a7f3d0;text-align:center;">
+            <svg width="160" height="95" viewBox="0 0 160 95">
+              <path d="M 20 85 A 60 60 0 0 1 140 85" fill="none" stroke="#d1fae5" stroke-width="14" stroke-linecap="round"/>
+              <path id="gauge-cred" d="M 20 85 A 60 60 0 0 1 140 85" fill="none" stroke="#10b981" stroke-width="14" stroke-linecap="round" stroke-dasharray="188.5" stroke-dashoffset="188.5"/>
+            </svg>
+            <div id="val-cred" class="mono" style="font-size:34px;font-weight:900;color:#047857;margin-top:-12px;">0%</div>
+            <div style="font-size:15px;font-weight:800;color:#065f46;margin-top:4px;">AI CREDIBILITY • HIGH</div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="padding:14px 18px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:16px;font-weight:600;color:#475569;">Statutory Classification:</span>
+            <span class="badge" style="background:#ede9fe;color:#6d28d9;">Cyberbullying (RA 10627 Sec. 2d)</span>
+          </div>
+          <div style="padding:14px 18px;border-radius:12px;background:#f0f9ff;border:1px solid #bae6fd;display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:16px;font-weight:600;color:#0369a1;">Auto-Routed Desk:</span>
+            <span class="badge" style="background:#0284c7;color:white;">➔ DepEd K-12 CPC Counselor</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 4: 3-LAYER VISUAL FORENSICS ================= -->
+  <div id="scene-forensics" class="scene">
+    <div style="text-align:center;margin-bottom:32px;">
+      <span class="badge" style="background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.4);margin-bottom:10px;">ANTI-FABRICATION FORENSIC LAB</span>
+      <h2 class="heading-lg" style="color:white;">3-Layer Reverse Image &amp; Stock Photo Detection</h2>
+    </div>
+
+    <div style="width:100%;display:grid;grid-template-columns:560px 1fr;gap:42px;align-items:center;">
+      <!-- Left: Suspect Photo + Laser Scan -->
+      <div class="card-dark" style="padding:28px;position:relative;overflow:hidden;">
+        <div style="font-size:15px;font-weight:700;color:#94a3b8;margin-bottom:14px;" class="mono">ATTACHED_EVIDENCE_01.JPG (612 × 408 px)</div>
+        <div style="position:relative;height:340px;border-radius:16px;background:linear-gradient(135deg,#334155,#1e293b);border:1.5px solid #475569;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;">
+          <div style="font-size:64px;opacity:0.55;">🖼️</div>
+          <div style="font-size:22px;font-weight:800;color:#cbd5e1;margin-top:8px;">Downloaded Stock Image</div>
+          <div class="mono" style="font-size:15px;color:#fda4af;margin-top:6px;opacity:0.85;">Watermark Pattern: GETTY / SHUTTERSTOCK</div>
+          <!-- Laser scan bar -->
+          <div id="forensic-laser" style="position:absolute;left:0;right:0;height:4px;background:#38bdf8;box-shadow:0 0 24px 6px rgba(56,189,248,0.75);top:0%;"></div>
+        </div>
+        <!-- Verdict Stamp -->
+        <div id="forensic-stamp" style="margin-top:20px;padding:16px 20px;border-radius:14px;background:rgba(225,29,72,0.22);border:2px solid #f43f5e;display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-size:18px;font-weight:900;color:#fda4af;">⚠️ SUSPECTED INTERNET STOCK PHOTO</div>
+            <div style="font-size:15px;color:#fecdd3;">Credibility automatically penalized &amp; capped at 25%</div>
+          </div>
+          <span class="mono" style="font-size:24px;font-weight:900;color:#f43f5e;">25%</span>
+        </div>
+      </div>
+
+      <!-- Right: 3 Layers -->
+      <div style="display:flex;flex-direction:column;gap:22px;">
+        <div id="for-l1" class="card-dark" style="padding:26px 30px;display:flex;align-items:center;gap:22px;">
+          <div style="width:60px;height:60px;border-radius:16px;background:rgba(168,85,247,0.2);color:#c084fc;border:1px solid rgba(168,85,247,0.4);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;">L1</div>
+          <div>
+            <h3 style="font-size:23px;font-weight:800;color:#ffffff;">Gemini Multimodal Vision Scan</h3>
+            <p style="font-size:17px;color:#cbd5e1;margin-top:4px;">Detects stock watermarks, internet meme fonts, and fake chat generator status bar spoofs.</p>
+          </div>
+        </div>
+
+        <div id="for-l2" class="card-dark" style="padding:26px 30px;display:flex;align-items:center;gap:22px;">
+          <div style="width:60px;height:60px;border-radius:16px;background:rgba(56,189,248,0.2);color:#38bdf8;border:1px solid rgba(56,189,248,0.4);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;">L2</div>
+          <div>
+            <h3 style="font-size:23px;font-weight:800;color:#ffffff;">Automated Stock-Dimension Profiling</h3>
+            <p style="font-size:17px;color:#cbd5e1;margin-top:4px;">Backend <span class="mono" style="color:#38bdf8;">image_forensics.py</span> cross-checks resolution against web catalog aspect ratios.</p>
+          </div>
+        </div>
+
+        <div id="for-l3" class="card-dark" style="padding:26px 30px;display:flex;align-items:center;justify-content:space-between;gap:22px;">
+          <div style="display:flex;align-items:center;gap:22px;">
+            <div style="width:60px;height:60px;border-radius:16px;background:rgba(16,185,129,0.2);color:#34d399;border:1px solid rgba(16,185,129,0.4);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;">L3</div>
+            <div>
+              <h3 style="font-size:23px;font-weight:800;color:#ffffff;">1-Click Google Lens Reverse Search</h3>
+              <p style="font-size:17px;color:#cbd5e1;margin-top:4px;">Counselors verify any attached image's web origin right from the evidence lightbox.</p>
+            </div>
+          </div>
+          <div id="lens-btn" style="padding:12px 22px;border-radius:12px;background:#0284c7;color:white;font-weight:800;font-size:17px;white-space:nowrap;box-shadow:0 8px 25px rgba(2,132,199,0.4);">🔍 Google Lens</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 5: AI SPAM QUARANTINE ================= -->
+  <div id="scene-quarantine" class="scene">
+    <div style="width:100%;max-width:1620px;display:flex;flex-direction:column;gap:22px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:24px;">
+        <div>
+          <span class="badge" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;margin-bottom:8px;">GMAIL-STYLE ANTI-TROLL DEFENSE</span>
+          <h2 class="heading-lg" style="font-size:38px;">AI Automated Spam Quarantine</h2>
+        </div>
+        <!-- Tabs -->
+        <div style="display:flex;gap:14px;flex-shrink:0;">
+          <div id="q-tab-docket" style="padding:14px 24px;border-radius:14px;background:#0284c7;color:white;font-size:18px;font-weight:800;display:flex;align-items:center;gap:10px;white-space:nowrap;box-shadow:0 8px 20px rgba(2,132,199,0.25);">
+            <span>📋 Active Intake Docket</span>
+            <span class="mono" style="background:rgba(255,255,255,0.22);padding:2px 10px;border-radius:999px;font-size:15px;">4</span>
+          </div>
+          <div id="q-tab-spam" style="padding:14px 24px;border-radius:14px;background:white;color:#475569;border:1.5px solid #cbd5e1;font-size:18px;font-weight:800;display:flex;align-items:center;gap:10px;white-space:nowrap;">
+            <span>🛡️ AI Spam Quarantine</span>
+            <span id="q-spam-count" class="mono" style="background:#fef3c7;color:#b45309;border:1px solid #fcd34d;padding:2px 12px;border-radius:999px;font-size:15px;">1</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Informational Compliance Banner -->
+      <div style="padding:18px 26px;border-radius:16px;background:#fffbeb;border:1.5px solid #fcd34d;color:#92400e;font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:space-between;">
+        <span>🛡️ Submissions under <strong>30% Credibility</strong> are auto-quarantined—keeping active dockets clean without illegally deleting DepEd records.</span>
+        <span class="mono" style="font-size:14px;font-weight:800;color:#b45309;">IMMUTABLE AUDIT LOG ✓</span>
+      </div>
+
+      <!-- Cards container -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;">
+        <!-- Genuine Active Card -->
+        <div class="card" style="padding:26px;border-left:6px solid #10b981;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="display:flex;gap:10px;align-items:center;">
+              <span class="mono" style="font-weight:800;background:#f1f5f9;padding:4px 10px;border-radius:8px;font-size:15px;">BSA-2026-X8K92</span>
+              <span class="badge" style="background:#ffe4e6;color:#be123c;font-size:14px;">Critical (92)</span>
+              <span class="badge" style="background:#dcfce7;color:#15803d;font-size:14px;">Credibility: 94%</span>
+            </div>
+            <span class="mono" style="padding:5px 12px;border-radius:8px;background:#fef3c7;color:#b45309;font-weight:800;font-size:14px;">ACTIVE</span>
+          </div>
+          <h3 style="font-size:21px;font-weight:800;margin-bottom:6px;">Repeated Verbal Harassment &amp; Gate Threats</h3>
+          <p style="font-size:16px;color:#64748b;">Stays front and center in the Counselor's Active Intake Docket for immediate safety response.</p>
+        </div>
+
+        <!-- Auto-Quarantined Troll Card -->
+        <div id="q-troll-card" class="card" style="padding:26px;border-left:6px solid #f59e0b;background:#fffdf7;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="display:flex;gap:10px;align-items:center;">
+              <span class="mono" style="font-weight:800;background:#f1f5f9;padding:4px 10px;border-radius:8px;font-size:15px;">BSA-2026-MEQAT</span>
+              <span class="badge" style="background:#fee2e2;color:#b91c1c;font-size:14px;">Credibility: 10%</span>
+            </div>
+            <span class="mono" style="padding:5px 12px;border-radius:8px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-weight:800;font-size:14px;">AI QUARANTINED</span>
+          </div>
+          <h3 style="font-size:21px;font-weight:800;color:#0f172a;margin-bottom:6px;">"aqewdasdwa lololol prank report"</h3>
+          <p style="font-size:15px;color:#64748b;margin-bottom:16px;">Auto-isolated away from counselors. Zero notifications sent.</p>
+          <div style="display:flex;gap:12px;">
+            <div id="btn-restore" style="padding:9px 18px;border-radius:10px;background:#ecfdf5;border:1.5px solid #6ee7b7;color:#047857;font-size:15px;font-weight:800;">✓ Restore to Active</div>
+            <div id="btn-dismiss" style="padding:9px 18px;border-radius:10px;background:#fff1f2;border:1.5px solid #fda4af;color:#be123c;font-size:15px;font-weight:800;">🛡️ Dismiss Report</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 6: JURISDICTION & AI GUIDANCE ================= -->
+  <div id="scene-jurisdiction" class="scene">
+    <div style="width:100%;display:grid;grid-template-columns:1fr 1.15fr;gap:38px;align-items:center;">
+      <!-- Left: Strict Role Isolation -->
+      <div style="display:flex;flex-direction:column;gap:22px;">
+        <div>
+          <span class="badge" style="background:#e0f2fe;color:#0369a1;margin-bottom:10px;">STRICT ROLE &amp; CAMPUS ISOLATION</span>
+          <h2 class="heading-lg" style="font-size:38px;">Zero Cross-Department Data Leakage</h2>
+        </div>
+
+        <div id="jur-k12" class="card" style="padding:26px;border:2px solid #34d399;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong style="font-size:21px;color:#0f172a;">Maria Corazon Dela Cruz, RGC</strong>
+            <span class="badge" style="background:#dcfce7;color:#15803d;font-size:14px;">DepEd K-12 CPC Desk</span>
+          </div>
+          <p style="font-size:16px;color:#475569;">Strictly handles Basic Education &amp; minor incidents under DepEd Order 40. Cannot access College OSA files.</p>
+        </div>
+
+        <div id="jur-osa" class="card" style="padding:26px;border:2px solid #818cf8;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <strong style="font-size:21px;color:#0f172a;">Prof. Ronald Mendoza</strong>
+            <span class="badge" style="background:#e0e7ff;color:#4338ca;font-size:14px;">College OSA Desk</span>
+          </div>
+          <p style="font-size:16px;color:#475569;">Strictly handles Tertiary &amp; College conduct under Safe Spaces Act (RA 11313). Separate docket &amp; KPI state.</p>
+        </div>
+      </div>
+
+      <!-- Right: Emphasized AI Guidance Card -->
+      <div id="jur-dossier" class="card" style="padding:36px;background:linear-gradient(135deg,#f0f9ff 0%,#ffffff 55%,#eef2ff 100%);border:2.5px solid #38bdf8;box-shadow:0 30px 70px rgba(14,165,233,0.18);">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:18px;border-bottom:1.5px solid #bae6fd;margin-bottom:22px;">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div style="width:48px;height:48px;border-radius:14px;background:#0ea5e9;color:white;display:flex;align-items:center;justify-content:center;font-size:24px;">✨</div>
+            <div>
+              <div class="mono" style="font-size:13px;font-weight:800;color:#0284c7;letter-spacing:0.08em;">TOP-OF-DOSSIER DIRECTIVE</div>
+              <h3 style="font-size:25px;font-weight:900;color:#0f172a;">AI Guidance &amp; Intake Recommendation</h3>
+            </div>
+          </div>
+          <span class="badge" style="background:#0ea5e9;color:white;font-size:16px;">96% Confidence</span>
+        </div>
+
+        <p style="font-size:21px;line-height:1.55;color:#1e293b;font-weight:600;margin-bottom:22px;">
+          "Life-threatening statements paired with chat evidence require immediate Child Protection Committee activation within 2 hours, CSU campus security monitoring, and a confidential check-in."
+        </p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:16px;">
+          <div style="padding:14px;border-radius:12px;background:white;border:1px solid #cbd5e1;"><strong>1.</strong> Initiate 2-hour safety plan</div>
+          <div style="padding:14px;border-radius:12px;background:white;border:1px solid #cbd5e1;"><strong>2.</strong> Dispatch hallway security</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 7: VOLUNTARY DISCLOSURE ================= -->
+  <div id="scene-disclosure" class="scene">
+    <div style="width:100%;display:grid;grid-template-columns:1fr 560px;gap:42px;align-items:center;">
+      <!-- Left: Encrypted 2-way chat + Reveal Button -->
+      <div class="card" style="padding:32px;display:flex;flex-direction:column;gap:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:1.5px solid #e2e8f0;">
+          <div style="font-size:22px;font-weight:800;">💬 Token <span class="mono" style="color:#0284c7;">BSA-2026-X8K92</span> • 2-Way Encrypted Chat</div>
+          <span class="badge" style="background:#dcfce7;color:#15803d;">RA 10173 Protected</span>
+        </div>
+
+        <div id="chat-msg-1" style="align-self:flex-start;max-width:78%;padding:18px 22px;border-radius:18px 18px 18px 4px;background:#f1f5f9;font-size:18px;color:#1e293b;line-height:1.45;">
+          <strong style="color:#0284c7;display:block;font-size:14px;margin-bottom:4px;">Maria Corazon Dela Cruz, RGC</strong>
+          "We stationed security near the 3rd floor hallway. You remain 100% anonymous. When you feel safe, click Reveal Identity so we can help you discreetly."
+        </div>
+
+        <div id="chat-msg-2" style="align-self:flex-end;max-width:70%;padding:18px 22px;border-radius:18px 18px 4px 18px;background:#0284c7;font-size:18px;color:white;line-height:1.45;">
+          <strong style="opacity:0.85;display:block;font-size:14px;margin-bottom:4px;">Anonymous Student (You)</strong>
+          "Thank you Ma'am. Seeing the marshal made me feel safe. I am ready to come forward privately."
+        </div>
+
+        <!-- Reveal Identity Card -->
+        <div style="padding:20px 24px;border-radius:16px;background:#faf5ff;border:2px solid #d8b4fe;display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-size:19px;font-weight:800;color:#581c87;">Voluntary Identity Disclosure</div>
+            <div style="font-size:15px;color:#6b21a8;">Disclose only to your counselor when you feel safe.</div>
+          </div>
+          <div id="btn-reveal" style="padding:12px 24px;border-radius:12px;background:#7c3aed;color:white;font-size:17px;font-weight:800;box-shadow:0 8px 24px rgba(124,58,237,0.35);">👤 Reveal Identity</div>
+        </div>
+      </div>
+
+      <!-- Right: Discreet Call Slip Modal -->
+      <div id="disc-modal" class="card" style="padding:32px;border:2px solid #c084fc;box-shadow:0 28px 65px rgba(124,58,237,0.18);">
+        <h3 style="font-size:24px;font-weight:900;color:#581c87;margin-bottom:18px;">Anti-Retaliation Meeting Protocol</h3>
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:17px;">
+            <strong style="color:#64748b;font-size:13px;display:block;">STUDENT NAME &amp; SECTION</strong>
+            Juan Dela Cruz • Grade 11 STEM - Curie
+          </div>
+          <div style="padding:16px;border-radius:12px;background:#faf5ff;border:2px solid #9333ea;font-size:17px;">
+            <strong style="color:#7e22ce;font-size:14px;display:block;margin-bottom:4px;">✓ SELECTED DISCREET PROTOCOL</strong>
+            <span style="font-weight:800;color:#3b0764;">Discreet Call-Slip (3 random peers called)</span>
+            <p style="font-size:14px;color:#6b21a8;margin-top:4px;">Bullies never suspect who filed the report.</p>
+          </div>
+          <div style="padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:16px;font-weight:700;">
+            🔒 Unlocked exclusively in Maria's Counselor Dossier
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 8: RESTORATIVE & COMPLIANCE ================= -->
+  <div id="scene-restorative" class="scene">
+    <div style="width:100%;display:flex;flex-direction:column;gap:28px;">
+      <div style="text-align:center;">
+        <span class="badge" style="background:#dcfce7;color:#15803d;margin-bottom:8px;">DEPED ORDER NO. 40 RESTORATIVE WORKFLOW</span>
+        <h2 class="heading-lg">Restorative Healing &amp; Instant DepEd Compliance</h2>
+      </div>
+
+      <!-- 4-Step Pipeline -->
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:22px;">
+        <div id="rj-1" class="card" style="padding:24px;border-top:5px solid #0ea5e9;">
+          <div style="font-size:14px;font-weight:800;color:#0284c7;">STAGE 01</div>
+          <h3 style="font-size:21px;font-weight:800;margin:6px 0;">Pre-Conference</h3>
+          <p style="font-size:15px;color:#475569;">Victim readiness (4/5) &amp; power-imbalance safety gate.</p>
+          <div class="badge" style="background:#dcfce7;color:#15803d;margin-top:12px;font-size:14px;">✓ RJ CLEARED</div>
+        </div>
+        <div id="rj-2" class="card" style="padding:24px;border-top:5px solid #6366f1;">
+          <div style="font-size:14px;font-weight:800;color:#4f46e5;">STAGE 02</div>
+          <h3 style="font-size:21px;font-weight:800;margin:6px 0;">Peace Circle</h3>
+          <p style="font-size:15px;color:#475569;">Guided empathy dialogue with parents &amp; CPC counselor.</p>
+          <div class="badge" style="background:#e0e7ff;color:#4338ca;margin-top:12px;font-size:14px;">✓ CONSENSUS REACHED</div>
+        </div>
+        <div id="rj-3" class="card" style="padding:24px;border-top:5px solid #f59e0b;">
+          <div style="font-size:14px;font-weight:800;color:#d97706;">STAGE 03</div>
+          <h3 style="font-size:21px;font-weight:800;margin:6px 0;">Repair Compact</h3>
+          <p style="font-size:15px;color:#475569;">10h library service, deleted group chat &amp; check-ins.</p>
+          <div class="badge" style="background:#fef3c7;color:#b45309;margin-top:12px;font-size:14px;">✓ FULFILLED</div>
+        </div>
+        <div id="rj-4" class="card" style="padding:24px;border-top:5px solid #10b981;">
+          <div style="font-size:14px;font-weight:800;color:#059669;">STAGE 04</div>
+          <h3 style="font-size:21px;font-weight:800;margin:6px 0;">Verified Closure</h3>
+          <p style="font-size:15px;color:#475569;">Zero retaliation confirmed; formal case closed.</p>
+          <div class="badge" style="background:#10b981;color:white;margin-top:12px;font-size:14px;">✓ RESOLVED</div>
+        </div>
+      </div>
+
+      <!-- Bottom Split: DepEd PDF + Analytics -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;">
+        <div id="rj-pdf" class="card" style="padding:28px;display:flex;align-items:center;gap:24px;">
+          <div style="width:110px;height:140px;border-radius:12px;background:#fff1f2;border:2px solid #fda4af;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;">
+            <span style="font-size:38px;">📄</span>
+            <span class="mono" style="font-size:14px;font-weight:900;color:#be123c;margin-top:4px;">PDF</span>
+          </div>
+          <div>
+            <span class="badge" style="background:#ffe4e6;color:#be123c;font-size:13px;margin-bottom:8px;">REPORTLAB ENGINE • 1 CLICK</span>
+            <h3 style="font-size:23px;font-weight:800;">Official DepEd RA 10627 Registry PDF</h3>
+            <p style="font-size:16px;color:#475569;margin-top:6px;">Auto-compiled with token audit, mediation minutes &amp; signature lines for CPC Focal Person &amp; Principal Dr. Alicia Santos.</p>
+          </div>
+        </div>
+
+        <div id="rj-chart" class="card" style="padding:28px;display:flex;align-items:center;justify-content:space-between;gap:24px;">
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:13px;align-self:flex-start;">EXECUTIVE TELEMETRY</span>
+            <div id="stat-rj-rate" class="mono" style="font-size:44px;font-weight:900;color:#10b981;">94.8%</div>
+            <div style="font-size:16px;font-weight:700;color:#334155;">Restorative Success Rate • &lt; 2.4h Avg SLA</div>
+          </div>
+          <svg width="240" height="120" viewBox="0 0 240 120">
+            <rect id="bar1" x="20" y="110" width="32" height="0" rx="6" fill="#bae6fd"/>
+            <rect id="bar2" x="70" y="110" width="32" height="0" rx="6" fill="#7dd3fc"/>
+            <rect id="bar3" x="120" y="110" width="32" height="0" rx="6" fill="#38bdf8"/>
+            <rect id="bar4" x="170" y="110" width="32" height="0" rx="6" fill="#10b981"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SCENE 9: OUTRO ================= -->
+  <div id="scene-outro" class="scene">
+    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;text-align:center;">
+      <div style="width:136px;height:136px;border-radius:36px;background:linear-gradient(135deg,#0284c7,#4f46e5);display:flex;align-items:center;justify-content:center;box-shadow:0 24px 65px rgba(14,165,233,0.38);">
+        <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      </div>
+      <div>
+        <h1 style="font-size:78px;font-weight:900;letter-spacing:-0.03em;color:#0f172a;">BraveSpace <span style="color:#0ea5e9;">AI</span></h1>
+        <p style="font-size:28px;font-weight:600;color:#475569;margin-top:8px;">Empowering Victims • Shielding Counselors • Building Safer Campuses</p>
+      </div>
+      <div style="display:flex;gap:20px;margin-top:8px;">
+        <div class="card" style="padding:18px 30px;font-size:20px;font-weight:800;color:#0284c7;">🔐 Zero-Data Intake</div>
+        <div class="card" style="padding:18px 30px;font-size:20px;font-weight:800;color:#6d28d9;">🔍 3-Layer AI Forensics</div>
+        <div class="card" style="padding:18px 30px;font-size:20px;font-weight:800;color:#059669;">🤝 Restorative Healing</div>
+      </div>
+      <p style="font-size:19px;font-weight:700;color:#64748b;margin-top:12px;">University of Cebu • DepEd Order No. 40 • RA 10627 • RA 11313 • RA 10173</p>
+    </div>
+  </div>
+
+  <!-- Animated Cursor SVG -->
+  <svg id="cursor" class="cursor-pointer-svg" style="display:none;" viewBox="0 0 24 24" fill="white" stroke="#0f172a" stroke-width="1.8">
+    <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/>
+  </svg>
+
+  <!-- Bottom Persistent Captions + Progress -->
+  <div id="hud-bottom">
+    <div id="caption-pill">Breaking the silence...</div>
+    <div id="progress-track"><div id="progress-fill"></div></div>
+  </div>
+</div>
+
+<script>
+  const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+  const sub = (p, s, e) => clamp((p - s) / Math.max(0.0001, e - s));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+  const easeOutBack = t => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    const x = clamp(t) - 1;
+    return 1 + c3 * Math.pow(x, 3) + c1 * Math.pow(x, 2);
+  };
+  const setReveal = (el, t, dy = 28, useBack = false) => {
+    if (!el) return;
+    const e = useBack ? easeOutBack(t) : easeOutCubic(t);
+    el.style.opacity = clamp(t * 2.2);
+    el.style.transform = `translateY(${(1 - e) * dy}px)`;
+  };
+
+  window.renderScene = function(sceneId, p, globalP, stepStr, labelStr, captionStr) {
+    // Update HUD
+    document.getElementById('hud-step-num').textContent = stepStr;
+    document.getElementById('hud-step-label').textContent = labelStr;
+    document.getElementById('caption-pill').textContent = captionStr;
+    document.getElementById('progress-fill').style.width = `${(globalP * 100).toFixed(2)}%`;
+
+    // Dark vs Light mode canvas switch
+    let darkOpacity = 0;
+    if (sceneId === 'intro') {
+      darkOpacity = 1 - easeOutCubic(sub(p, 0.34, 0.44));
+    } else if (sceneId === 'forensics') {
+      darkOpacity = 1;
+    }
+    document.getElementById('bg-dark').style.opacity = darkOpacity;
+    const isDark = darkOpacity > 0.5;
+    document.getElementById('hud-brand').className = isDark ? 'hud-brand dark' : 'hud-brand';
+    document.getElementById('hud-step-pill').className = isDark ? 'hud-step-pill dark' : 'hud-step-pill';
+
+    // Show active scene
+    document.querySelectorAll('.scene').forEach(el => el.classList.remove('active'));
+    const activeEl = document.getElementById(`scene-${sceneId}`);
+    if (activeEl) activeEl.classList.add('active');
+
+    const cursor = document.getElementById('cursor');
+    cursor.style.display = 'none';
+
+    // Per-Scene Choreography
+    if (sceneId === 'intro') {
+      const probWrap = document.getElementById('intro-problem');
+      const heroWrap = document.getElementById('intro-hero');
+      const fadeOutProb = 1 - easeOutCubic(sub(p, 0.32, 0.40));
+      probWrap.style.opacity = fadeOutProb;
+      probWrap.style.transform = `scale(${1 - (1 - fadeOutProb) * 0.05})`;
+      setReveal(document.getElementById('intro-p1'), sub(p, 0.04, 0.14));
+      setReveal(document.getElementById('intro-p2'), sub(p, 0.12, 0.22));
+      setReveal(document.getElementById('intro-p3'), sub(p, 0.20, 0.30));
+
+      const heroIn = sub(p, 0.40, 0.56);
+      heroWrap.style.opacity = easeOutCubic(heroIn);
+      heroWrap.style.transform = `scale(${0.92 + 0.08 * easeOutBack(heroIn)})`;
+      setReveal(document.getElementById('intro-laws'), sub(p, 0.62, 0.78), 24, true);
+    }
+
+    else if (sceneId === 'intake') {
+      setReveal(document.getElementById('intake-wizard'), sub(p, 0.02, 0.15));
+      setReveal(document.getElementById('intake-modal'), sub(p, 0.32, 0.46), 36, true);
+
+      // EXIF wipe
+      const exifP = sub(p, 0.25, 0.48);
+      const exifDone = exifP > 0.75;
+      document.getElementById('tag-gps').style.display = exifDone ? 'none' : 'inline-block';
+      document.getElementById('tag-dev').style.display = exifDone ? 'none' : 'inline-block';
+      document.getElementById('tag-clean').style.display = exifDone ? 'inline-block' : 'none';
+      document.getElementById('exif-badge').textContent = exifDone ? 'EXIF PURGED ✓' : 'SCRUBBING...';
+
+      // Checkbox click
+      const checked = p > 0.66;
+      const chkEl = document.getElementById('intake-check');
+      chkEl.style.background = checked ? '#e11d48' : 'white';
+      chkEl.textContent = checked ? '✓' : '';
+
+      if (p >= 0.55 && p <= 0.72) {
+        const cp = easeOutCubic(sub(p, 0.55, 0.65));
+        cursor.style.display = 'block';
+        cursor.style.left = `${1380 - cp * 290}px`;
+        cursor.style.top = `${720 - cp * 115}px`;
+      }
+
+      setReveal(document.getElementById('intake-token'), sub(p, 0.72, 0.85), 30, true);
+    }
+
+    else if (sceneId === 'triage') {
+      setReveal(document.getElementById('triage-input'), sub(p, 0.03, 0.18));
+      setReveal(document.getElementById('triage-brain'), sub(p, 0.18, 0.34), 20, true);
+      setReveal(document.getElementById('triage-output'), sub(p, 0.32, 0.46));
+
+      const gp = easeOutCubic(sub(p, 0.44, 0.76));
+      const tScore = Math.round(92 * gp);
+      const cScore = Math.round(94 * gp);
+      document.getElementById('val-threat').textContent = `${tScore} / 100`;
+      document.getElementById('val-cred').textContent = `${cScore}%`;
+      document.getElementById('gauge-threat').setAttribute('stroke-dashoffset', (188.5 * (1 - 0.92 * gp)).toFixed(2));
+      document.getElementById('gauge-cred').setAttribute('stroke-dashoffset', (188.5 * (1 - 0.94 * gp)).toFixed(2));
+    }
+
+    else if (sceneId === 'forensics') {
+      const scanT = (p * 2.2) % 1.0;
+      const laserY = scanT < 0.5 ? (scanT * 2) * 95 : (1 - (scanT - 0.5) * 2) * 95;
+      document.getElementById('forensic-laser').style.top = `${laserY}%`;
+
+      setReveal(document.getElementById('for-l1'), sub(p, 0.08, 0.24));
+      setReveal(document.getElementById('for-l2'), sub(p, 0.28, 0.44));
+      setReveal(document.getElementById('for-l3'), sub(p, 0.48, 0.64));
+      setReveal(document.getElementById('forensic-stamp'), sub(p, 0.68, 0.82), 20, true);
+
+      if (p >= 0.55 && p <= 0.78) {
+        const cp = easeOutCubic(sub(p, 0.55, 0.68));
+        cursor.style.display = 'block';
+        cursor.style.left = `${1420 + cp * 250}px`;
+        cursor.style.top = `${820 - cp * 120}px`;
+      }
+    }
+
+    else if (sceneId === 'quarantine') {
+      const switchP = sub(p, 0.35, 0.50);
+      const count = p > 0.30 ? 3 : 1;
+      document.getElementById('q-spam-count').textContent = String(count);
+
+      const inSpamTab = p > 0.46;
+      const tabDocket = document.getElementById('q-tab-docket');
+      const tabSpam = document.getElementById('q-tab-spam');
+      if (inSpamTab) {
+        tabDocket.style.background = 'white';
+        tabDocket.style.color = '#475569';
+        tabDocket.style.border = '1.5px solid #cbd5e1';
+        tabSpam.style.background = '#d97706';
+        tabSpam.style.color = 'white';
+        tabSpam.style.border = 'none';
+      } else {
+        tabDocket.style.background = '#0284c7';
+        tabDocket.style.color = 'white';
+        tabDocket.style.border = 'none';
+        tabSpam.style.background = 'white';
+        tabSpam.style.color = '#475569';
+        tabSpam.style.border = '1.5px solid #cbd5e1';
+      }
+
+      setReveal(document.getElementById('q-troll-card'), sub(p, 0.15, 0.35), 25, true);
+      if (p >= 0.32 && p <= 0.52) {
+        const cp = easeOutCubic(sub(p, 0.32, 0.44));
+        cursor.style.display = 'block';
+        cursor.style.left = `${1280 + cp * 360}px`;
+        cursor.style.top = `${320 - cp * 105}px`;
+      }
+    }
+
+    else if (sceneId === 'jurisdiction') {
+      setReveal(document.getElementById('jur-k12'), sub(p, 0.06, 0.24));
+      setReveal(document.getElementById('jur-osa'), sub(p, 0.22, 0.40));
+      setReveal(document.getElementById('jur-dossier'), sub(p, 0.46, 0.66), 34, true);
+    }
+
+    else if (sceneId === 'disclosure') {
+      setReveal(document.getElementById('chat-msg-1'), sub(p, 0.04, 0.20));
+      setReveal(document.getElementById('chat-msg-2'), sub(p, 0.20, 0.36));
+
+      if (p >= 0.38 && p <= 0.62) {
+        const cp = easeOutCubic(sub(p, 0.38, 0.52));
+        cursor.style.display = 'block';
+        cursor.style.left = `${620 + cp * 380}px`;
+        cursor.style.top = `${820 - cp * 95}px`;
+      }
+      setReveal(document.getElementById('disc-modal'), sub(p, 0.54, 0.72), 34, true);
+    }
+
+    else if (sceneId === 'restorative') {
+      setReveal(document.getElementById('rj-1'), sub(p, 0.04, 0.16), 24, true);
+      setReveal(document.getElementById('rj-2'), sub(p, 0.14, 0.26), 24, true);
+      setReveal(document.getElementById('rj-3'), sub(p, 0.24, 0.36), 24, true);
+      setReveal(document.getElementById('rj-4'), sub(p, 0.34, 0.46), 24, true);
+
+      setReveal(document.getElementById('rj-pdf'), sub(p, 0.48, 0.64), 26);
+      setReveal(document.getElementById('rj-chart'), sub(p, 0.56, 0.72), 26);
+
+      const bp = easeOutCubic(sub(p, 0.60, 0.85));
+      const setBar = (id, targetH) => {
+        const h = targetH * bp;
+        const el = document.getElementById(id);
+        el.setAttribute('height', h.toFixed(1));
+        el.setAttribute('y', (110 - h).toFixed(1));
+      };
+      setBar('bar1', 42);
+      setBar('bar2', 64);
+      setBar('bar3', 82);
+      setBar('bar4', 98);
+      document.getElementById('stat-rj-rate').textContent = `${(94.8 * bp).toFixed(1)}%`;
+    }
+
+    else if (sceneId === 'outro') {
+      const e = easeOutCubic(sub(p, 0.02, 0.30));
+      const outro = document.getElementById('scene-outro');
+      outro.style.opacity = p > 0.86 ? 1 - easeOutCubic(sub(p, 0.86, 0.99)) : e;
+      outro.style.transform = `scale(${0.96 + 0.04 * e})`;
+    }
+  };
+</script>
+</body>
+</html>

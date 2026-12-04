@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
 import { CaseDetail, CaseMessage } from '../../types';
 import { SeverityBadge } from '../common/SeverityBadge';
+import { BraveSpaceLogo } from '../common/BraveSpaceLogo';
 import { PreConferenceForm } from './PreConferenceForm';
 import { MediationManager } from './MediationManager';
 import { AgreementTracker } from './AgreementTracker';
@@ -315,34 +316,41 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const threatValue = (caseData?.threat_score ?? caseData?.triage?.threat_score) ?? 0;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-md animate-backdrop overflow-y-auto">
-      <div className="relative w-full max-w-4xl my-auto rounded-2xl bg-white dark:bg-slate-900 shadow-2xl flex flex-col max-h-[88vh] border border-slate-200 dark:border-slate-800 overflow-hidden text-slate-900 dark:text-slate-100 animate-modal-pop">
-        
-        {/* Clean, Non-Overwhelming Top Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/60">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-5 bg-slate-950/60 backdrop-blur-lg animate-backdrop overflow-y-auto">
+      <div className="relative w-full max-w-4xl my-auto rounded-3xl liquid-glass shadow-[0_32px_90px_-16px_rgba(15,23,42,0.42)] flex flex-col max-h-[90dvh] overflow-hidden text-slate-900 dark:text-slate-100 animate-modal-pop">
+        {/* Subtle Top Aurora Sheen */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-r from-sky-400/15 via-indigo-400/10 to-cyan-400/15 blur-xl"
+        />
+
+        {/* Liquid Glass Minimalist Header */}
+        <div className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-4 border-b border-white/50 dark:border-white/10">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" />
+            <div className="p-1.5 rounded-2xl neu-pill shrink-0">
+              <BraveSpaceLogo size={32} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                <span className="font-mono font-bold text-[11px] px-2.5 py-0.5 rounded-full neu-pill text-slate-800 dark:text-slate-200">
                   {caseData?.anonymous_token || `CASE #${caseId}`}
                 </span>
                 {caseData?.case_status && (
-                  <span className={`text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md ${
+                  <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
                     caseData.case_status === 'RESOLVED'
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                      : 'bg-sky-50 text-sky-700 dark:bg-sky-950/50 dark:text-sky-300 border border-sky-200 dark:border-sky-800'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/40'
+                      : caseData.case_status === 'DISMISSED'
+                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/40'
+                      : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-400/40'
                   }`}>
                     {caseData.case_status.replace(/_/g, ' ')}
                   </span>
                 )}
-                <span className="text-xs text-slate-500 dark:text-slate-400 hidden sm:inline">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
                   • {caseData?.school_name}
                 </span>
               </div>
-              <h3 className="font-semibold text-base text-slate-900 dark:text-white mt-1 truncate">
+              <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white mt-1 truncate">
                 {displayTitle}
               </h3>
             </div>
@@ -359,62 +367,65 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
             <button
               type="button"
               onClick={() => setPreviewModalOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shadow-sm btn-tactile"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 neu-pill btn-tactile"
               title="Preview official compliance document"
             >
               <Eye className="w-3.5 h-3.5 text-sky-500" />
-              <span>Preview Doc</span>
+              <span>PDF Doc</span>
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 transition-colors btn-tactile"
+              aria-label="Close dossier"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Intuitive Tab Navigation */}
-        <div className="flex items-center gap-1 px-6 py-2 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-medium overflow-x-auto">
-          {[
-            { key: 'overview', label: 'Overview', icon: FileText },
-            { key: 'analysis', label: 'AI & Legal Analysis', icon: Sparkles },
-            { key: 'restorative', label: 'Restorative Justice', icon: HeartHandshake, badge: caseData?.case_status === 'RESOLVED' ? 'Done' : undefined },
-            { key: 'chat', label: 'Direct Chat', icon: MessageSquare, count: caseData?.messages?.length },
-            { key: 'notes', label: 'Case Notes', icon: BookOpen },
-            { key: 'close', label: 'Resolution Sign-Off', icon: CheckCircle2, badge: caseData?.case_status === 'RESOLVED' ? 'Resolved' : undefined },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key as any)}
-                className={`px-3 py-2 rounded-lg transition-all duration-150 btn-tactile flex items-center gap-2 whitespace-nowrap ${
-                  isActive
-                    ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300 font-semibold shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-                {tab.count !== undefined && tab.count > 0 && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
-                    {tab.count}
-                  </span>
-                )}
-                {tab.badge && (
-                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Neumorphic Pill Tab Navigation */}
+        <div className="relative z-10 px-3 sm:px-6 py-2.5 border-b border-white/40 dark:border-white/10">
+          <div className="flex items-center gap-1 p-1 rounded-2xl neu-inset text-xs font-semibold overflow-x-auto no-scrollbar">
+            {[
+              { key: 'overview', label: 'Overview', icon: FileText },
+              { key: 'analysis', label: 'AI Summary', icon: Sparkles },
+              { key: 'restorative', label: 'Restorative', icon: HeartHandshake, badge: caseData?.case_status === 'RESOLVED' ? 'Done' : undefined },
+              { key: 'chat', label: 'Chat', icon: MessageSquare, count: caseData?.messages?.length },
+              { key: 'notes', label: 'Notes', icon: BookOpen },
+              { key: 'close', label: 'Sign-Off', icon: CheckCircle2, badge: caseData?.case_status === 'RESOLVED' ? 'Resolved' : undefined },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key as any)}
+                  className={`px-3.5 py-2 rounded-xl transition-all duration-200 flex items-center gap-1.5 whitespace-nowrap ${
+                    isActive
+                      ? 'neu-pill text-sky-600 dark:text-sky-300 font-bold'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                  {tab.count !== undefined && tab.count > 0 && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300">
+                      {tab.count}
+                    </span>
+                  )}
+                  {tab.badge && (
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5 sm:space-y-6">
           {loading || !caseData ? (
             <div className="py-20 text-center text-xs text-slate-400 font-mono">
               <RefreshCw className="w-6 h-6 text-sky-500 animate-spin mx-auto mb-2" />
@@ -512,66 +523,73 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                     </div>
                   )}
 
-                  {/* 1. PRIMARY AI INTELLIGENCE & GUIDANCE CARD (Emphasized & First) */}
+                  {/* 1. PRIMARY AI GUIDANCE CARD (Brief, Luminous Liquid Glass) */}
                   {caseData.triage && (
-                    <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-sky-50/90 via-white to-indigo-50/40 dark:from-slate-800/95 dark:via-slate-800/70 dark:to-indigo-950/40 border-2 border-sky-300/80 dark:border-sky-600/60 shadow-md space-y-4 animate-fade-in">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-sky-100 dark:border-slate-700/80">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-300 dark:border-sky-700 flex items-center justify-center shrink-0 shadow-sm">
-                            <Sparkles className="w-5 h-5 text-sky-500" />
+                    <div className="p-5 rounded-3xl liquid-glass border-sky-400/50 dark:border-sky-500/40 space-y-3.5 animate-fade-in">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                            <Sparkles className="w-4 h-4" />
                           </div>
                           <div>
-                            <span className="text-[10px] font-mono font-bold tracking-widest uppercase text-sky-600 dark:text-sky-400 block">
-                              Automated Multimodal Triage Directive
-                            </span>
-                            <h4 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                            <h4 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-tight">
                               AI Guidance & Intake Recommendation
                             </h4>
+                            <span className="text-[11px] font-medium text-sky-600 dark:text-sky-400">
+                              {caseData.triage.categorization} • {Math.round(caseData.triage.confidence_score * 100)}% Confidence
+                            </span>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                            {caseData.triage.categorization}
-                          </span>
-                          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-sky-100/90 text-sky-800 dark:bg-sky-900/60 dark:text-sky-300 border border-sky-200 dark:border-sky-700">
-                            {Math.round(caseData.triage.confidence_score * 100)}% Confidence
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Large, High-Readability Narrative Assessment */}
-                      <p className="text-sm sm:text-[14.5px] text-slate-800 dark:text-slate-100 leading-relaxed font-medium">
-                        {cleanAiReasoning(caseData.triage.reasoning)}
-                      </p>
-
-                      {/* Directive Footer */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-sky-100 dark:border-slate-700/80 text-xs">
-                        <span className="text-slate-500 dark:text-slate-400 text-xs">
-                          Mandated Desk: <strong className="text-slate-700 dark:text-slate-200">{caseData.routed_department === 'K12_BasicEd' ? 'DepEd Child Protection Committee (RA 10627)' : 'College OSA Restorative Desk'}</strong>
-                        </span>
                         <button
                           type="button"
                           onClick={() => setActiveTab('analysis')}
-                          className="inline-flex items-center gap-1 font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:underline transition-colors text-xs self-end sm:self-center"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl neu-pill font-bold text-sky-600 dark:text-sky-400 text-xs btn-tactile self-start sm:self-center shrink-0"
                         >
-                          Review Detailed Legal Protocols <ChevronRight className="w-3.5 h-3.5" />
+                          Action Plan <ChevronRight className="w-3.5 h-3.5" />
                         </button>
+                      </div>
+
+                      {/* Concise, Scannable Assessment */}
+                      <p className="text-sm text-slate-800 dark:text-slate-100 leading-relaxed font-medium">
+                        {cleanAiReasoning(caseData.triage.reasoning)}
+                      </p>
+
+                      {/* Inline Quick-Glance Metrics Pill Row */}
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/60 dark:border-white/10 text-[11px] font-semibold">
+                        <span className="px-2.5 py-1 rounded-full neu-pill text-slate-700 dark:text-slate-200">
+                          {caseData.bullying_type} • {caseData.location || 'Campus'}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full neu-pill text-sky-700 dark:text-sky-300">
+                          {caseData.routed_department === 'K12_BasicEd' ? 'DepEd K-12 CPC' : 'College OSA'}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full neu-pill font-mono text-slate-800 dark:text-slate-200">
+                          Threat: {threatValue}/100
+                        </span>
+                        <span className={`px-2.5 py-1 rounded-full neu-pill font-mono ${
+                          (caseData.triage?.credibility_score ?? 85) >= 75
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : (caseData.triage?.credibility_score ?? 85) >= 50
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-rose-700 dark:text-rose-300'
+                        }`}>
+                          Credibility: {caseData.triage?.credibility_score ?? 85}%
+                        </span>
                       </div>
                     </div>
                   )}
 
                   {/* Visual Forensics Alert Banner if Stock/Faked Evidence Suspected */}
                   {caseData.triage && (caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' || caseData.triage.image_authenticity === 'FAKED_CHAT_GENERATOR') && (
-                    <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs flex items-start justify-between gap-3 text-amber-900 dark:text-amber-200 animate-fade-in shadow-sm">
+                    <div className="p-4 rounded-2xl liquid-glass border-amber-400/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200 animate-fade-in">
                       <div className="flex items-start gap-2.5">
                         <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                        <div className="space-y-1">
-                          <span className="font-bold text-sm text-amber-900 dark:text-amber-200 block">
-                            ⚠️ Visual Forensics Warning: {caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' ? 'Suspected Internet / Stock Photo Evidence' : 'Spoofed Chat Generator Artifacts'}
+                        <div>
+                          <span className="font-bold text-xs sm:text-sm block">
+                            Suspected {caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' ? 'Internet / Stock Photo' : 'Spoofed Chat Generator'}
                           </span>
-                          <p className="text-[12px] text-amber-800 dark:text-amber-300 leading-relaxed font-medium">
-                            {caseData.triage.web_forensics_notes || 'The attached visual evidence exhibits characteristics of stock photography or web-downloaded graphics rather than an authentic smartphone camera capture. Counselors are advised to perform a reverse image search before taking action.'}
+                          <p className="text-[11px] opacity-90 mt-0.5">
+                            Verify image origin with Google Lens before taking action.
                           </p>
                         </div>
                       </div>
@@ -583,71 +601,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             const cleanName = firstEv.file_name || (firstEv.file_path ? firstEv.file_path.split(/[/\\]/).pop() : 'evidence.jpg');
                             handleReverseImageSearch(`/uploads/${cleanName}`);
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shrink-0 btn-tactile flex items-center gap-1.5 shadow-sm whitespace-nowrap self-start sm:self-center"
+                          className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shrink-0 btn-tactile flex items-center gap-1.5 shadow-sm whitespace-nowrap self-start sm:self-center"
                         >
-                          <Search className="w-3.5 h-3.5" /> Google Lens Search
+                          <Search className="w-3.5 h-3.5" /> Google Lens
                         </button>
                       )}
                     </div>
                   )}
 
-                  {/* 2. Clean 5-Metric Horizontal Strip */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                    <div className="p-3 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Typology</span>
-                      <span className="font-semibold text-xs text-slate-800 dark:text-slate-200 mt-0.5 block truncate">
-                        {caseData.bullying_type} Bullying
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Location</span>
-                      <span className="font-semibold text-xs text-slate-800 dark:text-slate-200 mt-0.5 block truncate">
-                        {caseData.location || 'Campus Grounds'}
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Handling Desk</span>
-                      <span className="font-semibold text-xs text-sky-600 dark:text-sky-400 mt-0.5 block truncate">
-                        {caseData.routed_department === 'K12_BasicEd' ? 'DepEd K-12 CPC' : 'College OSA'}
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Threat Score</span>
-                      <span className="font-semibold text-xs text-slate-800 dark:text-slate-200 mt-0.5 block font-mono">
-                        {threatValue} / 100
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-slate-50/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">AI Credibility</span>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className={`font-semibold text-xs font-mono ${
-                          (caseData.triage?.credibility_score ?? 85) >= 75
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : (caseData.triage?.credibility_score ?? 85) >= 50
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-rose-600 dark:text-rose-400 font-bold'
-                        }`}>
-                          {caseData.triage?.credibility_score ?? 85}%
-                        </span>
-                        <span className={`text-[9px] px-1.5 py-0.2 rounded font-medium truncate ${
-                          (caseData.triage?.credibility_score ?? 85) >= 75
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : (caseData.triage?.credibility_score ?? 85) >= 50
-                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                            : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                        }`}>
-                          {caseData.triage?.authenticity_assessment || ((caseData.triage?.credibility_score ?? 85) >= 75 ? 'Reliable' : 'Suspect')}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 3. Primary Incident Narrative Statement Card */}
-                  <div className="p-5 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3.5">
+                  {/* 2. Primary Incident Statement & Evidence Card */}
+                  <div className="p-5 rounded-3xl liquid-glass space-y-3.5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                       <div className="flex items-center gap-2">
                         <FileText className="w-4 h-4 text-sky-500" />
@@ -729,98 +692,98 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                 </div>
               )}
 
-              {/* TAB 2: DETAILED AI & LEGAL INTELLIGENCE (Kept clean and structured) */}
+              {/* TAB 2: BRIEF, SCANNABLE AI & LEGAL SUMMARY (Liquid Glass + Neumorphism) */}
               {activeTab === 'analysis' && (
-                <div className="space-y-5 animate-tab-fade">
+                <div className="space-y-4 animate-tab-fade">
                   {caseData.triage && (() => {
                     const legal = getLegalDetails(caseData.triage.categorization);
+                    const cred = caseData.triage.credibility_score ?? 85;
+                    const distressLabel =
+                      caseData.triage.sentiment_score <= -0.6
+                        ? 'High Distress'
+                        : caseData.triage.sentiment_score <= -0.2
+                        ? 'Moderate Distress'
+                        : 'Neutral Tone';
                     return (
                       <div className="space-y-4">
-                        {/* Legal Classification Card */}
-                        <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                              <Scale className="w-4 h-4 text-sky-500" /> Statutory Legal Classification
+                        {/* 1. Three Visual Neumorphic Score Cards */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                          <div className="p-4 rounded-2xl neu-card space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-500 dark:text-slate-400">Threat Level</span>
+                              <span className="font-mono font-extrabold text-slate-900 dark:text-white">
+                                {caseData.triage.threat_score}/100
+                              </span>
+                            </div>
+                            <div className="h-2 rounded-full neu-inset overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  caseData.triage.threat_score >= 80
+                                    ? 'bg-gradient-to-r from-rose-500 to-pink-500'
+                                    : caseData.triage.threat_score >= 55
+                                    ? 'bg-gradient-to-r from-amber-500 to-orange-500'
+                                    : 'bg-gradient-to-r from-sky-500 to-indigo-500'
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(8, caseData.triage.threat_score))}%` }}
+                              />
+                            </div>
+                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+                              {caseData.triage.severity_level} Risk • {caseData.triage.routed_department === 'K12_BasicEd' ? 'K-12 CPC' : 'College OSA'}
                             </span>
-                            <span className="text-xs font-mono text-slate-500">
-                              {legal.law}
-                            </span>
-                          </div>
-                          
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                            <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800 space-y-1">
-                              <span className="font-semibold text-slate-800 dark:text-slate-200 block">Prohibited Conduct Standard</span>
-                              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{legal.standard}</p>
-                            </div>
-                            <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800 space-y-1">
-                              <span className="font-semibold text-slate-800 dark:text-slate-200 block">Restorative Protocol Mandate</span>
-                              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{legal.mandate}</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Quantitative Risk Breakdown */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-                          <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                            <span className="text-slate-400 block font-medium">Threat Severity Score</span>
-                            <div className="text-xl font-bold font-mono text-slate-900 dark:text-white">
-                              {caseData.triage.threat_score} <span className="text-xs font-normal text-slate-400">/ 100</span>
-                            </div>
-                            <p className="text-[11px] text-slate-500">{caseData.triage.severity_level} risk level</p>
                           </div>
 
-                          <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                            <span className="text-slate-400 block font-medium">Sentiment Polarity</span>
-                            <div className="text-xl font-bold font-mono text-slate-900 dark:text-white">
-                              {caseData.triage.sentiment_score.toFixed(2)}
+                          <div className="p-4 rounded-2xl neu-card space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-500 dark:text-slate-400">AI Credibility</span>
+                              <span className={`font-mono font-extrabold ${
+                                cred >= 75 ? 'text-emerald-600 dark:text-emerald-400' : cred >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-rose-600 dark:text-rose-400'
+                              }`}>
+                                {cred}%
+                              </span>
                             </div>
-                            <p className="text-[11px] text-slate-500">Emotional trauma indicator</p>
-                          </div>
-
-                          <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                            <span className="text-slate-400 block font-medium">Assigned Department</span>
-                            <div className="text-base font-bold text-slate-900 dark:text-white">
-                              {caseData.triage.routed_department === 'K12_BasicEd' ? 'DepEd K-12 CPC' : 'College OSA'}
+                            <div className="h-2 rounded-full neu-inset overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  cred >= 75 ? 'bg-gradient-to-r from-emerald-400 to-teal-500' : cred >= 50 ? 'bg-gradient-to-r from-amber-400 to-orange-500' : 'bg-gradient-to-r from-rose-500 to-red-600'
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(8, cred))}%` }}
+                              />
                             </div>
-                            <p className="text-[11px] text-slate-500">Target Intake SLA: &lt; 4 Hours</p>
-                          </div>
-
-                          <div className="p-4 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                            <span className="text-slate-400 block font-medium">Credibility & Authenticity</span>
-                            <div className={`text-xl font-bold font-mono ${
-                              (caseData.triage.credibility_score ?? 85) >= 75
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : (caseData.triage.credibility_score ?? 85) >= 50
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}>
-                              {caseData.triage.credibility_score ?? 85}%
-                            </div>
-                            <p className="text-[11px] text-slate-500 font-medium">
+                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
                               {caseData.triage.authenticity_assessment || 'High Reliability'}
-                            </p>
+                            </span>
+                          </div>
+
+                          <div className="p-4 rounded-2xl neu-card space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-500 dark:text-slate-400">Emotional Tone</span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {caseData.triage.sentiment_score.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="text-base font-extrabold text-slate-900 dark:text-white pt-0.5">
+                              {distressLabel}
+                            </div>
+                            <span className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 block">
+                              Target Response: &lt; 4 Hours
+                            </span>
                           </div>
                         </div>
 
-                        {/* Low Credibility Alert Card */}
-                        {(caseData.triage.credibility_score ?? 85) < 50 && (
-                          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-900 dark:text-rose-200 flex items-start justify-between gap-3 animate-fade-in">
-                            <div className="flex items-start gap-2.5">
-                              <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                              <div className="space-y-1">
-                                <span className="font-bold text-rose-700 dark:text-rose-300 block">
-                                  Low Credibility / Potential Fabricated Report Detected
-                                </span>
-                                <p className="text-[11px] text-rose-800/90 dark:text-rose-300 leading-relaxed">
-                                  Natural language heuristics detected sparse narrative markers, incoherent text, or troll keywords. Counselors should independently verify the allegations or dismiss this case to prevent false accusations.
-                                </p>
-                              </div>
+                        {/* Low Credibility Quick Dismiss Strip */}
+                        {cred < 50 && (
+                          <div className="p-4 rounded-2xl liquid-glass border-rose-400/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5 text-rose-800 dark:text-rose-200">
+                              <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0" />
+                              <span>
+                                <strong>Low Credibility Flag:</strong> Likely prank, sparse, or unverified text. Review or dismiss safely.
+                              </span>
                             </div>
                             {caseData.case_status !== 'DISMISSED' && (
                               <button
                                 type="button"
                                 onClick={() => setShowDismissModal(true)}
-                                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shrink-0 btn-tactile shadow-sm"
+                                className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 btn-tactile"
                               >
                                 Dismiss Case
                               </button>
@@ -828,84 +791,80 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           </div>
                         )}
 
-                        {/* Gemini NLP Linguistic Analysis */}
-                        <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                            <Bot className="w-4 h-4 text-purple-500" /> Google Gemini NLP & Linguistic Profiling
-                          </span>
-                          <div className="space-y-2 text-xs">
-                            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                              {caseData.triage.text_analysis || 'Linguistic tone indicates distress and hostility markers evaluated via natural language processing.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Image Origin & Reverse Search Forensics */}
-                        <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                          <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                              <Search className="w-4 h-4 text-sky-500" /> Visual Origin & Reverse Search Forensics
+                        {/* 2. Brief Legal & Policy Match (No Dense Walls of Text) */}
+                        <div className="p-5 rounded-3xl liquid-glass space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                              <Scale className="w-4 h-4 text-sky-500" /> {legal.title}
                             </span>
-                            <div className="flex items-center gap-1.5">
-                              {caseData.triage.image_authenticity === 'AUTHENTIC_CAPTURE' ? (
-                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Authentic Device Capture
-                                </span>
-                              ) : caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' ? (
-                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center gap-1">
-                                  <AlertTriangle className="w-3 h-3 text-rose-600" /> Suspected Internet / Stock Photo
-                                </span>
-                              ) : caseData.triage.image_authenticity === 'FAKED_CHAT_GENERATOR' ? (
-                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800 flex items-center gap-1">
-                                  <AlertTriangle className="w-3 h-3 text-amber-600" /> Faked Chat Generator Artifacts
-                                </span>
-                              ) : (
-                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                                  No Visual Evidence Attached
-                                </span>
-                              )}
+                            <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full neu-pill text-indigo-700 dark:text-indigo-300">
+                              {legal.law}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                            <div className="p-3.5 rounded-2xl neu-inset space-y-1">
+                              <span className="font-bold text-slate-900 dark:text-white block">Why It Applies</span>
+                              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{legal.standard}</p>
+                            </div>
+                            <div className="p-3.5 rounded-2xl neu-inset space-y-1">
+                              <span className="font-bold text-slate-900 dark:text-white block">Counselor Mandate</span>
+                              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{legal.mandate}</p>
                             </div>
                           </div>
-
-                          <div className="space-y-2 text-xs">
-                            <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                              {caseData.triage.web_forensics_notes || caseData.triage.image_analysis || 'Automated visual origin evaluation inspects aspect ratios, EXIF signatures, compression artifacts, and stock catalog markers.'}
-                            </p>
-
-                            {caseData.evidences && caseData.evidences.length > 0 && (
-                              <div className="flex items-center gap-2 pt-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const firstEv = caseData.evidences[0];
-                                    const cleanName = firstEv.file_name || (firstEv.file_path ? firstEv.file_path.split(/[/\\]/).pop() : 'evidence.jpg');
-                                    handleReverseImageSearch(`/uploads/${cleanName}`);
-                                  }}
-                                  className="px-3.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm"
-                                >
-                                  <Search className="w-3.5 h-3.5" /> 1-Click Reverse Image Search (Google Lens) <ExternalLink className="w-3 h-3 ml-0.5" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
                         </div>
 
-                        {/* Recommended Action Checklist */}
+                        {/* 3. Recommended Next Steps (Clean Numbered Pills) */}
                         {caseData.triage.recommended_actions && (
-                          <div className="p-5 rounded-xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
-                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-2">
-                              <CheckSquare className="w-4 h-4 text-emerald-500" /> DepEd Action Plan (Recommended Counselor Steps)
+                          <div className="p-5 rounded-3xl liquid-glass space-y-3">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                              <CheckSquare className="w-4 h-4 text-emerald-500" /> Recommended Next Steps
                             </span>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                               {caseData.triage.recommended_actions.split(/\n+/).filter(Boolean).map((act, i) => (
-                                <div key={i} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 flex items-start gap-2">
-                                  <span className="font-mono font-bold text-[10px] text-slate-400 mt-0.5">{i + 1}.</span>
+                                <div key={i} className="p-3 rounded-2xl neu-pill text-slate-700 dark:text-slate-200 flex items-start gap-2.5 font-medium">
+                                  <span className="w-5 h-5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 font-mono font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                    {i + 1}
+                                  </span>
                                   <span>{act.replace(/^\d+\.\s*/, '')}</span>
                                 </div>
                               ))}
                             </div>
                           </div>
                         )}
+
+                        {/* 4. Compact Visual Forensics & Reverse Search Bar */}
+                        <div className="p-4 rounded-2xl liquid-glass flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2.5">
+                            <Search className="w-4 h-4 text-sky-500 shrink-0" />
+                            <div>
+                              <span className="font-bold text-slate-800 dark:text-slate-100 mr-2">Evidence Forensics:</span>
+                              {caseData.triage.image_authenticity === 'AUTHENTIC_CAPTURE' ? (
+                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">✓ Authentic Capture</span>
+                              ) : caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' ? (
+                                <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">⚠ Suspected Stock Photo</span>
+                              ) : caseData.triage.image_authenticity === 'FAKED_CHAT_GENERATOR' ? (
+                                <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">⚠ Fake Chat Artifacts</span>
+                              ) : (
+                                <span className="text-[11px] text-slate-500">No Image Attached</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {caseData.evidences && caseData.evidences.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const firstEv = caseData.evidences[0];
+                                const cleanName = firstEv.file_name || (firstEv.file_path ? firstEv.file_path.split(/[/\\]/).pop() : 'evidence.jpg');
+                                handleReverseImageSearch(`/uploads/${cleanName}`);
+                              }}
+                              className="px-3.5 py-1.5 rounded-xl neu-pill text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 btn-tactile self-start sm:self-center shrink-0"
+                            >
+                              <Search className="w-3.5 h-3.5" /> Reverse Search (Google Lens) <ExternalLink className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })()}

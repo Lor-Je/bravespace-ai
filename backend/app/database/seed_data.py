@@ -570,7 +570,101 @@ def seed_database(force_reseed=False):
 
     db.commit()
     db.close()
+    ensure_demo_students_seeded()
     print("University of Cebu schools and cases successfully seeded!")
+
+
+def ensure_demo_students_seeded():
+    """
+    Idempotently ensures University of Cebu - Main Campus verified student accounts
+    (plus 1 non-UC-Main student for campus restriction testing) exist in the database.
+    """
+    db = SessionLocal()
+    try:
+        uc_main = db.query(School).filter(School.code == "UC-MAIN").first()
+        if not uc_main:
+            uc_main = db.query(School).first()
+        uc_banilad = db.query(School).filter(School.code == "UC-BANILAD").first()
+
+        if not uc_main:
+            return
+
+        demo_students = [
+            {
+                "school_id": uc_main.school_id,
+                "first_name": "Juan",
+                "last_name": "Dela Cruz",
+                "email": "2026-0001@uc.edu.ph",
+                "student_id_number": "2026-0001",
+                "grade_section": "Grade 11 STEM - Curie",
+                "department": "K12_BasicEd",
+                "campus_code": "UC-MAIN",
+                "password": "StudentPass123!",
+            },
+            {
+                "school_id": uc_main.school_id,
+                "first_name": "Maria Clara",
+                "last_name": "Reyes",
+                "email": "2026-0002@uc.edu.ph",
+                "student_id_number": "2026-0002",
+                "grade_section": "BSIT 3rd Year - Section A",
+                "department": "College_OSA",
+                "campus_code": "UC-MAIN",
+                "password": "StudentPass123!",
+            },
+            {
+                "school_id": uc_main.school_id,
+                "first_name": "Miguel",
+                "last_name": "Santos",
+                "email": "2026-0003@uc.edu.ph",
+                "student_id_number": "2026-0003",
+                "grade_section": "Grade 9 - Rizal",
+                "department": "K12_BasicEd",
+                "campus_code": "UC-MAIN",
+                "password": "StudentPass123!",
+            },
+        ]
+
+        if uc_banilad:
+            demo_students.append({
+                "school_id": uc_banilad.school_id,
+                "first_name": "Carlo",
+                "last_name": "Villanueva",
+                "email": "2026-9999@uc.edu.ph",
+                "student_id_number": "2026-9999",
+                "grade_section": "BSCS 2nd Year - Banilad",
+                "department": "College_OSA",
+                "campus_code": "UC-BANILAD",
+                "password": "StudentPass123!",
+            })
+
+        added = False
+        for s in demo_students:
+            exists = db.query(User).filter(
+                (User.student_id_number == s["student_id_number"]) | (User.email == s["email"])
+            ).first()
+            if not exists:
+                db.add(User(
+                    school_id=s["school_id"],
+                    first_name=s["first_name"],
+                    last_name=s["last_name"],
+                    email=s["email"],
+                    password_hash=get_password_hash(s["password"]),
+                    role="Student",
+                    department=s["department"],
+                    student_id_number=s["student_id_number"],
+                    grade_section=s["grade_section"],
+                    campus_code=s["campus_code"],
+                    is_active=True,
+                ))
+                added = True
+        if added:
+            db.commit()
+            print("Verified UC Main Campus demo student accounts seeded.")
+    except Exception as err:
+        print(f"Student seed notice: {err}")
+    finally:
+        db.close()
 
 if __name__ == "__main__":
     seed_database(force_reseed=True)

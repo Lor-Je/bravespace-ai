@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { api, getStoredUser, clearStoredToken } from './api/client';
-import { UserRole, User } from './types';
+import { UserRole, User, WeeklyQuota } from './types';
 import { Navbar } from './components/common/Navbar';
+import { GeometricBackdrop } from './components/common/GeometricBackdrop';
+import { BraveSpaceLogo } from './components/common/BraveSpaceLogo';
+import { LandingPage } from './components/landing/LandingPage';
 import { StaffLoginPage } from './components/auth/StaffLoginPage';
+import { StudentLoginGate } from './components/student/StudentLoginGate';
 import { ReportWizard } from './components/student/ReportWizard';
 import { TokenTracker } from './components/student/TokenTracker';
 import { EmergencyResources } from './components/student/EmergencyResources';
@@ -16,7 +20,8 @@ import { ShieldCheck, Lock, LogIn } from 'lucide-react';
 export function App() {
   const [currentRole, setCurrentRole] = useState<UserRole>('Student');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [activeView, setActiveView] = useState<string>('report');
+  const [weeklyQuota, setWeeklyQuota] = useState<WeeklyQuota | null>(null);
+  const [activeView, setActiveView] = useState<string>('home');
   const [trackerToken, setTrackerToken] = useState<string>('');
 
   useEffect(() => {
@@ -24,20 +29,40 @@ export function App() {
     if (savedUser) {
       setCurrentUser(savedUser);
       setCurrentRole(savedUser.role as UserRole);
-      setActiveView(savedUser.role === 'Admin' ? 'analytics' : 'cases');
+      if (savedUser.role === 'Student') {
+        setActiveView('report');
+        api.getStudentQuota()
+          .then((q) => setWeeklyQuota(q))
+          .catch(() => {
+            clearStoredToken();
+            setCurrentUser(null);
+            setWeeklyQuota(null);
+          });
+      } else {
+        setActiveView(savedUser.role === 'Admin' ? 'analytics' : 'cases');
+      }
     }
   }, []);
 
   const handleLoginSuccess = (user: User) => {
     setCurrentUser(user);
     setCurrentRole(user.role as UserRole);
+    setWeeklyQuota(null);
     setActiveView(user.role === 'Admin' ? 'analytics' : 'cases');
+  };
+
+  const handleStudentLoginSuccess = (user: User, quota: WeeklyQuota) => {
+    setCurrentUser(user);
+    setCurrentRole('Student');
+    setWeeklyQuota(quota);
+    setActiveView('report');
   };
 
   const handleSelectRole = async (role: UserRole, email?: string, password?: string) => {
     if (role === 'Student') {
       clearStoredToken();
       setCurrentUser(null);
+      setWeeklyQuota(null);
       setCurrentRole('Student');
       setActiveView('report');
       return;
@@ -47,6 +72,7 @@ export function App() {
       try {
         const res = await api.login(email, password);
         setCurrentUser(res.user);
+        setWeeklyQuota(null);
         setCurrentRole(role);
         setActiveView(role === 'Admin' ? 'analytics' : 'cases');
       } catch (err: any) {
@@ -58,6 +84,7 @@ export function App() {
   const handleLogout = () => {
     clearStoredToken();
     setCurrentUser(null);
+    setWeeklyQuota(null);
     setCurrentRole('Student');
     setActiveView('report');
   };
@@ -74,8 +101,11 @@ export function App() {
   const isStaffLoggedIn = currentUser !== null && currentRole !== 'Student';
 
   return (
-    <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-secondary)] flex flex-col font-sans transition-colors duration-200">
-      {/* Top Navbar */}
+    <div className="min-h-screen relative text-[var(--text-secondary)] flex flex-col font-sans transition-colors duration-300">
+      {/* Persistent Apple-inspired Liquid Mesh & Geometric Backdrop */}
+      <GeometricBackdrop />
+
+      {/* Floating Liquid Glass Navbar */}
       <Navbar
         currentRole={currentRole}
         currentUser={currentUser}
@@ -86,15 +116,35 @@ export function App() {
       />
 
       {/* Main Viewport Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 animate-fade-in">
-        {/* PUBLIC STUDENT & LOGIN VIEWS (When NOT authenticated) */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8">
+        {/* PUBLIC STUDENT & LOGIN VIEWS (When NOT authenticated as Staff) */}
         {!isStaffLoggedIn && (
           <>
-            {activeView === 'report' && (
-              <ReportWizard
-                onReportSubmitted={handleReportSubmitted}
-                onNavigateToTracker={handleNavigateToTracker}
+            {activeView === 'home' && (
+              <LandingPage
+                onStartReport={() => setActiveView('report')}
+                onTrackToken={() => setActiveView('tracker')}
+                onCounselorPortal={() => setActiveView('staff-login')}
+                onEmergencyHotlines={() => setActiveView('hotlines')}
               />
+            )}
+
+            {activeView === 'report' && (
+              currentUser && currentUser.role === 'Student' ? (
+                <ReportWizard
+                  studentUser={currentUser}
+                  weeklyQuota={weeklyQuota}
+                  onQuotaUpdated={setWeeklyQuota}
+                  onReportSubmitted={handleReportSubmitted}
+                  onNavigateToTracker={handleNavigateToTracker}
+                  onNavigateToHotlines={() => setActiveView('hotlines')}
+                />
+              ) : (
+                <StudentLoginGate
+                  onStudentLoginSuccess={handleStudentLoginSuccess}
+                  onNavigateToTracker={() => setActiveView('tracker')}
+                />
+              )
             )}
 
             {activeView === 'tracker' && (
@@ -166,21 +216,15 @@ export function App() {
         )}
       </main>
 
-      {/* Institutional Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-900/50 py-6 px-4 text-xs text-slate-500 mt-auto transition-colors duration-200">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
+      {/* Institutional Liquid Glass Footer (extra bottom margin on mobile for floating tab bar) */}
+      <footer className="mt-auto px-3.5 sm:px-6 lg:px-8 pb-24 md:pb-6 pt-4">
+        <div className="max-w-7xl mx-auto rounded-2xl liquid-glass py-5 px-6 text-xs text-slate-500 dark:text-slate-400 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
           <div className="flex items-center gap-2.5">
-            <div className="w-6 h-6 rounded-md bg-sky-600 text-white flex items-center justify-center font-bold">
-              <ShieldCheck className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <div className="font-semibold text-slate-900 dark:text-white text-xs">
-                BraveSpace AI • University of Cebu
-              </div>
-              <div className="text-[11px] text-slate-400">
-                Safe Spaces & Restorative Justice Management System
-              </div>
-            </div>
+            <BraveSpaceLogo
+              size={34}
+              showWordmark
+              subtitle="Safe Spaces & Restorative Justice Management System"
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2.5 text-[11px] text-slate-400">

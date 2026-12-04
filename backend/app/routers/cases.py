@@ -30,6 +30,12 @@ def list_cases(
     Counselors strictly see their department unless Admin or explicitly requested.
     Low-credibility troll reports are quarantined to shield the active docket.
     """
+    if current_user.role == "Student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: Guidance Counselor or Administrator role required."
+        )
+
     query = db.query(Case).join(IncidentReport).outerjoin(AITriage)
 
     # Department filtering

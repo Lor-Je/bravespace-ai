@@ -18,10 +18,20 @@ export interface User {
   first_name: string;
   last_name: string;
   email: string;
-  role: 'Admin' | 'Counselor';
+  role: 'Admin' | 'Counselor' | 'Student';
   department: 'K12_BasicEd' | 'College_OSA' | 'System_Admin';
+  student_id_number?: string;
+  grade_section?: string;
+  campus_code?: string;
   is_active: boolean;
   created_at?: string;
+}
+
+export interface WeeklyQuota {
+  weekly_limit: number;
+  reports_used_this_week: number;
+  reports_remaining_this_week: number;
+  next_reset_at?: string | null;
 }
 
 export interface Persona {
