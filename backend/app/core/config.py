@@ -26,11 +26,11 @@ class Settings(BaseModel):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
     
-    # Database (Defaults to SQLite for local zero-config, can use MySQL via env)
+    # Database (Defaults to SQLite for local zero-config; supports PostgreSQL/MySQL via DATABASE_URL)
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
         f"sqlite:///{BASE_DIR}/bravespace.db"
-    )
+    ).replace("postgres://", "postgresql://", 1)
     
     # File Storage
     UPLOAD_FOLDER: Path = UPLOADS_DIR
