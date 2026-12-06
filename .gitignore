@@ -49,6 +49,7 @@ explainer-video/timeline.json
 backend/uploads/*
 !backend/uploads/.gitkeep
 !backend/uploads/evidence_seed_*.webp
+!backend/uploads/evidence_hallway_chat.webp
 
 # Editor directories and files
 .vscode/*

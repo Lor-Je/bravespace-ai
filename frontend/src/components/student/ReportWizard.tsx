@@ -575,11 +575,11 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
 
             {/* AI-Guided Interview Interactive Questionnaire */}
             {useAiGuidedInterview && (
-              <div className="mb-4 p-5 rounded-2xl bg-sky-950/40 border border-sky-500/60 space-y-4 animate-scale-in">
-                <div className="flex items-start gap-3 pb-3 border-b border-sky-500/30">
-                  <HeartHandshake className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+              <div className="mb-4 p-5 rounded-2xl bg-sky-50/90 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-500/60 space-y-4 animate-scale-in">
+                <div className="flex items-start gap-3 pb-3 border-b border-sky-200 dark:border-sky-500/30">
+                  <HeartHandshake className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-display font-bold text-xs text-sky-200 uppercase tracking-wide">
+                    <h4 className="font-display font-bold text-xs text-sky-800 dark:text-sky-200 uppercase tracking-wide">
                       Trauma-Informed Guided Questionnaire (Module 1.2)
                     </h4>
                     <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
