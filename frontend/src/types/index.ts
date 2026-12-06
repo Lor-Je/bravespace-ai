@@ -21,10 +21,23 @@ export interface User {
   role: 'Admin' | 'Counselor' | 'Student';
   department: 'K12_BasicEd' | 'College_OSA' | 'System_Admin';
   student_id_number?: string;
+  age?: number | null;
   grade_section?: string;
   campus_code?: string;
+  must_set_password?: boolean;
   is_active: boolean;
   created_at?: string;
+}
+
+export interface StudentLookupResult {
+  student_id_number: string;
+  first_name: string;
+  last_name: string;
+  age?: number | null;
+  grade_section?: string | null;
+  department: 'K12_BasicEd' | 'College_OSA' | string;
+  campus_code: string;
+  must_set_password: boolean;
 }
 
 export interface WeeklyQuota {

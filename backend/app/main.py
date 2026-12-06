@@ -45,6 +45,14 @@ def run_schema_migrations():
             except Exception:
                 pass
             try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN age INTEGER"))
+            except Exception:
+                pass
+            try:
+                conn.execute(text("ALTER TABLE users ADD COLUMN must_set_password BOOLEAN DEFAULT 0"))
+            except Exception:
+                pass
+            try:
                 conn.execute(text("ALTER TABLE incident_reports ADD COLUMN student_user_id INTEGER"))
             except Exception:
                 pass

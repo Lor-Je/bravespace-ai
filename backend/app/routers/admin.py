@@ -1,10 +1,16 @@
+import csv
+import io
+import secrets
 from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Request
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.database.models import User, AuditLog, School
-from app.schemas.pydantic_models import UserCreate, UserUpdate, UserOut, AuditLogOut, SystemSettingsSchema
+from app.schemas.pydantic_models import (
+    UserCreate, UserUpdate, UserOut, AuditLogOut, SystemSettingsSchema,
+    StudentCreate, StudentBulkImportRequest
+)
 from app.routers.auth import get_current_user, require_admin
 from app.core.security import get_password_hash
 from app.core.config import settings, BASE_DIR
@@ -19,7 +25,7 @@ def list_staff(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
-    query = db.query(User)
+    query = db.query(User).filter(User.role != "Student")
     if department and department != "All":
         query = query.filter(User.department == department)
     return query.order_by(User.created_at.desc()).all()
@@ -104,6 +110,216 @@ def update_staff_account(
         details=f"Updated profile for staff member {user.email}"
     )
 
+    return user
+
+
+# --- Student Registrar Roster Management (LMS Sync / Manual Add / CSV Import) ---
+def _resolve_school_id(db: Session, campus_code: str) -> int:
+    clean_code = (campus_code or "UC-MAIN").strip().upper()
+    school = db.query(School).filter(School.code == clean_code).first()
+    if school:
+        return school.school_id
+    fallback = db.query(School).filter(School.code == "UC-MAIN").first() or db.query(School).first()
+    return fallback.school_id if fallback else 1
+
+
+@router.get("/students", response_model=List[UserOut])
+def list_students(
+    search: Optional[str] = Query(None),
+    department: Optional[str] = Query(None),
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    query = db.query(User).filter(User.role == "Student")
+    if department and department != "All":
+        query = query.filter(User.department == department)
+    students = query.order_by(User.created_at.desc()).all()
+    if search and search.strip():
+        q = search.strip().lower()
+        students = [
+            s for s in students
+            if q in (s.student_id_number or "").lower()
+            or q in f"{s.first_name} {s.last_name}".lower()
+            or q in (s.grade_section or "").lower()
+        ]
+    return students
+
+
+@router.post("/students", response_model=UserOut)
+def create_student_record(
+    student_in: StudentCreate,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Pre-enrolls a student into the UC Main Registrar roster (no password needed from admin).
+    On first login with their School ID, the student will be prompted to create their password.
+    """
+    clean_id = student_in.student_id_number.strip().upper()
+    if not clean_id:
+        raise HTTPException(status_code=400, detail="Student School ID number is required.")
+
+    existing = db.query(User).filter(User.student_id_number == clean_id).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Student School ID '{clean_id}' is already registered in the roster."
+        )
+
+    campus_code = (student_in.campus_code or "UC-MAIN").strip().upper()
+    school_id = _resolve_school_id(db, campus_code)
+    student_email = f"{clean_id.lower()}@uc.edu.ph"
+    if db.query(User).filter(User.email == student_email).first():
+        student_email = f"{clean_id.lower()}.{secrets.token_hex(2)}@uc.edu.ph"
+
+    new_student = User(
+        school_id=school_id,
+        first_name=student_in.first_name.strip(),
+        last_name=student_in.last_name.strip(),
+        email=student_email,
+        password_hash=get_password_hash(secrets.token_urlsafe(24)),
+        role="Student",
+        department=student_in.department or "College_OSA",
+        student_id_number=clean_id,
+        age=student_in.age,
+        grade_section=student_in.grade_section.strip(),
+        campus_code=campus_code,
+        must_set_password=True,
+        is_active=True,
+    )
+    db.add(new_student)
+    db.commit()
+    db.refresh(new_student)
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="ADD_STUDENT",
+        module="STAFF_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Enrolled student ID {clean_id} ({new_student.first_name} {new_student.last_name}, {new_student.grade_section}, {campus_code}) — pending first-time password setup"
+    )
+    return new_student
+
+
+@router.post("/students/import-csv")
+def import_students_csv(
+    payload: StudentBulkImportRequest,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    Bulk imports students from Registrar CSV text.
+    Expected columns: student_id_number,first_name,last_name,age,year_course,department,campus_code
+    """
+    raw = (payload.csv_text or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="CSV data is empty.")
+
+    reader = csv.DictReader(io.StringIO(raw))
+    imported = []
+    skipped = []
+
+    for row_idx, row in enumerate(reader, start=2):
+        # Normalize header keys
+        norm = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+        sid = (norm.get("student_id_number") or norm.get("school_id") or norm.get("id") or "").upper()
+        fname = norm.get("first_name") or ""
+        lname = norm.get("last_name") or ""
+        year_course = norm.get("year_course") or norm.get("grade_section") or norm.get("course") or "BSIT 1st Year"
+        dept_raw = norm.get("department") or ""
+        if dept_raw not in ("K12_BasicEd", "College_OSA"):
+            dept_raw = "K12_BasicEd" if "grade" in year_course.lower() else "College_OSA"
+        campus = (norm.get("campus_code") or "UC-MAIN").upper()
+        age_val = None
+        if norm.get("age"):
+            try:
+                age_val = int(norm["age"])
+            except ValueError:
+                age_val = None
+
+        if not sid or not fname or not lname:
+            skipped.append({"row": row_idx, "student_id_number": sid or "N/A", "reason": "Missing ID or name"})
+            continue
+
+        if db.query(User).filter(User.student_id_number == sid).first():
+            skipped.append({"row": row_idx, "student_id_number": sid, "reason": "Already enrolled"})
+            continue
+
+        email = f"{sid.lower()}@uc.edu.ph"
+        if db.query(User).filter(User.email == email).first():
+            email = f"{sid.lower()}.{secrets.token_hex(2)}@uc.edu.ph"
+
+        student = User(
+            school_id=_resolve_school_id(db, campus),
+            first_name=fname,
+            last_name=lname,
+            email=email,
+            password_hash=get_password_hash(secrets.token_urlsafe(24)),
+            role="Student",
+            department=dept_raw,
+            student_id_number=sid,
+            age=age_val,
+            grade_section=year_course,
+            campus_code=campus,
+            must_set_password=True,
+            is_active=True,
+        )
+        db.add(student)
+        imported.append(sid)
+
+    db.commit()
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="IMPORT_STUDENTS_CSV",
+        module="STAFF_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Bulk imported {len(imported)} UC students from Registrar CSV ({len(skipped)} skipped)"
+    )
+
+    return {
+        "imported_count": len(imported),
+        "skipped_count": len(skipped),
+        "imported_ids": imported,
+        "skipped": skipped,
+    }
+
+
+@router.post("/students/{user_id}/reset-password", response_model=UserOut)
+def reset_student_first_time_password(
+    user_id: int,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db)
+):
+    """Resets a student back to First-Time Login so they can choose a new password via School ID."""
+    user = db.query(User).filter(User.user_id == user_id, User.role == "Student").first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Student record not found")
+
+    user.password_hash = get_password_hash(secrets.token_urlsafe(24))
+    user.must_set_password = True
+    db.commit()
+    db.refresh(user)
+
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    log_audit_event(
+        db=db,
+        action="RESET_STUDENT_PASSWORD",
+        module="STAFF_MANAGEMENT",
+        user_id=current_user.user_id,
+        user_email=current_user.email,
+        ip_address=client_ip,
+        details=f"Reset student ID {user.student_id_number} to First-Time Password Setup mode"
+    )
     return user
 
 # --- Audit Logs Viewer ---

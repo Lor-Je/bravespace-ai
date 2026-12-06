@@ -16,6 +16,35 @@ class StudentLoginRequest(BaseModel):
     student_id_number: str
     password: str
 
+class StudentLookupRequest(BaseModel):
+    student_id_number: str
+
+class StudentLookupResponse(BaseModel):
+    student_id_number: str
+    first_name: str
+    last_name: str
+    age: Optional[int] = None
+    grade_section: Optional[str] = None
+    department: str
+    campus_code: str
+    must_set_password: bool
+
+class StudentActivateRequest(BaseModel):
+    student_id_number: str
+    new_password: str = Field(..., min_length=8)
+
+class StudentCreate(BaseModel):
+    student_id_number: str
+    first_name: str
+    last_name: str
+    age: Optional[int] = Field(None, ge=5, le=100)
+    grade_section: str  # Year & Course (e.g., BSIT 3rd Year) or Grade & Section
+    department: str = "College_OSA"  # "K12_BasicEd" or "College_OSA"
+    campus_code: str = "UC-MAIN"
+
+class StudentBulkImportRequest(BaseModel):
+    csv_text: str
+
 class WeeklyQuotaOut(BaseModel):
     weekly_limit: int = 3
     reports_used_this_week: int = 0
@@ -54,8 +83,10 @@ class UserOut(BaseModel):
     role: str
     department: str
     student_id_number: Optional[str] = None
+    age: Optional[int] = None
     grade_section: Optional[str] = None
     campus_code: Optional[str] = None
+    must_set_password: Optional[bool] = False
     is_active: bool
     created_at: Optional[datetime]
 

@@ -33,9 +33,11 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(String(50), nullable=False, default="Counselor")  # "Admin", "Counselor", "Student"
     department = Column(String(100), nullable=False, default="K12_BasicEd")  # "K12_BasicEd", "College_OSA", "System_Admin"
-    student_id_number = Column(String(50), unique=True, index=True, nullable=True)  # e.g., 2026-0001
-    grade_section = Column(String(120), nullable=True)  # e.g., Grade 11 STEM - Curie
+    student_id_number = Column(String(50), unique=True, index=True, nullable=True)  # e.g., 23804800
+    age = Column(Integer, nullable=True)  # e.g., 20
+    grade_section = Column(String(120), nullable=True)  # e.g., BSIT 3rd Year - Sec A / Grade 11 STEM
     campus_code = Column(String(50), nullable=True)  # e.g., UC-MAIN
+    must_set_password = Column(Boolean, default=False)  # True for newly imported/added LMS students before first login
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=utc_now)
 

@@ -1,6 +1,6 @@
 import {
   User, Persona, CaseSummary, CaseDetail, PublicReportStatus,
-  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview, WeeklyQuota
+  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview, WeeklyQuota, StudentLookupResult
 } from '../types';
 
 const API_BASE = '/api/v1';
@@ -63,6 +63,22 @@ export const api = {
     const data = await request<{ access_token: string; token_type: string; user: User }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+    });
+    setStoredToken(data.access_token);
+    setStoredUser(data.user);
+    return data;
+  },
+
+  studentLookup: (studentIdNumber: string) =>
+    request<StudentLookupResult>('/auth/student-lookup', {
+      method: 'POST',
+      body: JSON.stringify({ student_id_number: studentIdNumber }),
+    }),
+
+  studentActivate: async (studentIdNumber: string, newPassword: string) => {
+    const data = await request<{ access_token: string; token_type: string; user: User; weekly_quota: WeeklyQuota }>('/auth/student-activate', {
+      method: 'POST',
+      body: JSON.stringify({ student_id_number: studentIdNumber, new_password: newPassword }),
     });
     setStoredToken(data.access_token);
     setStoredUser(data.user);
@@ -278,6 +294,34 @@ export const api = {
   updateStaff: (userId: number, staffData: any) => request<User>(`/admin/staff/${userId}`, {
     method: 'PUT',
     body: JSON.stringify(staffData),
+  }),
+  listStudents: (search?: string) => {
+    const q = search && search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+    return request<User[]>(`/admin/students${q}`);
+  },
+  createStudent: (studentData: {
+    student_id_number: string;
+    first_name: string;
+    last_name: string;
+    age?: number;
+    grade_section: string;
+    department: 'K12_BasicEd' | 'College_OSA';
+    campus_code?: string;
+  }) => request<User>('/admin/students', {
+    method: 'POST',
+    body: JSON.stringify(studentData),
+  }),
+  importStudentsCsv: (csvText: string) => request<{
+    imported_count: number;
+    skipped_count: number;
+    imported_ids: string[];
+    skipped: Array<{ row: number; student_id_number: string; reason: string }>;
+  }>('/admin/students/import-csv', {
+    method: 'POST',
+    body: JSON.stringify({ csv_text: csvText }),
+  }),
+  resetStudentPassword: (userId: number) => request<User>(`/admin/students/${userId}/reset-password`, {
+    method: 'POST',
   }),
   getAuditLogs: (module?: string, limit = 50) => {
     const q = module && module.toLowerCase() !== 'all' ? `?module=${module}&limit=${limit}` : `?limit=${limit}`;

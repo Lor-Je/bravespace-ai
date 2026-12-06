@@ -232,3 +232,83 @@ def test_admin_and_compliance():
     audit_res = client.get("/api/v1/admin/audit-logs", headers=headers)
     assert audit_res.status_code == 200
     assert len(audit_res.json()) > 0
+
+
+def test_lms_student_roster_and_first_time_activation():
+    from app.database.connection import SessionLocal
+    from app.database.models import User
+
+    # 1. Admin logs in and adds a new UC Main student (Name, Age, Year & Course — no password set)
+    admin_res = client.post("/api/v1/auth/login", json={
+        "email": "admin@bravespace.edu",
+        "password": "AdminPass123!"
+    })
+    assert admin_res.status_code == 200
+    admin_headers = {"Authorization": f"Bearer {admin_res.json()['access_token']}"}
+
+    test_sid = "23991234"
+    # Clean up if left from a previous test run
+    db = SessionLocal()
+    old = db.query(User).filter(User.student_id_number.in_([test_sid, "23991235"])).all()
+    for o in old:
+        db.delete(o)
+    db.commit()
+    db.close()
+
+    add_res = client.post("/api/v1/admin/students", headers=admin_headers, json={
+        "student_id_number": test_sid,
+        "first_name": "Alex",
+        "last_name": "Rivera",
+        "age": 20,
+        "grade_section": "BSIT 4th Year - Section A",
+        "department": "College_OSA",
+        "campus_code": "UC-MAIN"
+    })
+    assert add_res.status_code == 200
+    added = add_res.json()
+    assert added["student_id_number"] == test_sid
+    assert added["age"] == 20
+    assert added["must_set_password"] is True
+
+    # 2. Bulk CSV import
+    csv_res = client.post("/api/v1/admin/students/import-csv", headers=admin_headers, json={
+        "csv_text": "student_id_number,first_name,last_name,age,year_course,department,campus_code\n23991235,Nina,Lopez,19,BSCS 2nd Year,College_OSA,UC-MAIN"
+    })
+    assert csv_res.status_code == 200
+    assert csv_res.json()["imported_count"] == 1
+
+    # 3. Student lookup pulls pre-loaded Registrar info and detects First-Time Login
+    lookup_res = client.post("/api/v1/auth/student-lookup", json={"student_id_number": test_sid})
+    assert lookup_res.status_code == 200
+    profile = lookup_res.json()
+    assert profile["first_name"] == "Alex"
+    assert profile["age"] == 20
+    assert profile["grade_section"] == "BSIT 4th Year - Section A"
+    assert profile["must_set_password"] is True
+
+    # 4. Student activates by setting their own password on first login
+    act_res = client.post("/api/v1/auth/student-activate", json={
+        "student_id_number": test_sid,
+        "new_password": "MyNewSecurePass2026!"
+    })
+    assert act_res.status_code == 200
+    assert act_res.json()["user"]["must_set_password"] is False
+    assert act_res.json()["weekly_quota"]["reports_remaining_this_week"] == 3
+
+    # 5. Subsequent lookup shows activated, and login works with the new password
+    lookup2 = client.post("/api/v1/auth/student-lookup", json={"student_id_number": test_sid})
+    assert lookup2.status_code == 200
+    assert lookup2.json()["must_set_password"] is False
+
+    login2 = client.post("/api/v1/auth/student-login", json={
+        "student_id_number": test_sid,
+        "password": "MyNewSecurePass2026!"
+    })
+    assert login2.status_code == 200
+
+    # Clean up test students
+    db = SessionLocal()
+    for o in db.query(User).filter(User.student_id_number.in_([test_sid, "23991235"])).all():
+        db.delete(o)
+    db.commit()
+    db.close()

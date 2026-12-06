@@ -615,10 +615,12 @@ def ensure_demo_students_seeded():
                 "last_name": "Dela Cruz",
                 "email": "23804800@uc.edu.ph",
                 "student_id_number": "23804800",
+                "age": 17,
                 "grade_section": "Grade 11 STEM - Curie",
                 "department": "K12_BasicEd",
                 "campus_code": "UC-MAIN",
                 "password": "StudentPass123!",
+                "must_set_password": False,
             },
             {
                 "school_id": uc_main.school_id,
@@ -626,10 +628,12 @@ def ensure_demo_students_seeded():
                 "last_name": "Reyes",
                 "email": "237842451@uc.edu.ph",
                 "student_id_number": "237842451",
+                "age": 20,
                 "grade_section": "BSIT 3rd Year - Section A",
                 "department": "College_OSA",
                 "campus_code": "UC-MAIN",
                 "password": "StudentPass123!",
+                "must_set_password": False,
             },
             {
                 "school_id": uc_main.school_id,
@@ -637,10 +641,25 @@ def ensure_demo_students_seeded():
                 "last_name": "Santos",
                 "email": "23819402@uc.edu.ph",
                 "student_id_number": "23819402",
+                "age": 15,
                 "grade_section": "Grade 9 - Rizal",
                 "department": "K12_BasicEd",
                 "campus_code": "UC-MAIN",
                 "password": "StudentPass123!",
+                "must_set_password": False,
+            },
+            {
+                "school_id": uc_main.school_id,
+                "first_name": "Andrea Mae",
+                "last_name": "Villanueva",
+                "email": "23850123@uc.edu.ph",
+                "student_id_number": "23850123",
+                "age": 19,
+                "grade_section": "BSIT 2nd Year - Section B",
+                "department": "College_OSA",
+                "campus_code": "UC-MAIN",
+                "password": "PendingActivationTemp!",
+                "must_set_password": True,
             },
         ]
 
@@ -651,10 +670,12 @@ def ensure_demo_students_seeded():
                 "last_name": "Villanueva",
                 "email": "24909999@uc.edu.ph",
                 "student_id_number": "24909999",
+                "age": 19,
                 "grade_section": "BSCS 2nd Year - Banilad",
                 "department": "College_OSA",
                 "campus_code": "UC-BANILAD",
                 "password": "StudentPass123!",
+                "must_set_password": False,
             })
 
         added = False
@@ -672,10 +693,15 @@ def ensure_demo_students_seeded():
                     role="Student",
                     department=s["department"],
                     student_id_number=s["student_id_number"],
+                    age=s.get("age"),
                     grade_section=s["grade_section"],
                     campus_code=s["campus_code"],
+                    must_set_password=s.get("must_set_password", False),
                     is_active=True,
                 ))
+                added = True
+            elif exists.age is None and s.get("age") is not None:
+                exists.age = s.get("age")
                 added = True
         if added:
             db.commit()

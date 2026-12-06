@@ -152,7 +152,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Users className="w-3.5 h-3.5 text-sky-500" /> Staff
+                  <Users className="w-3.5 h-3.5 text-sky-500" /> Users &amp; Roster
                 </button>
 
                 <button
