@@ -13,3 +13,5 @@ explainer-video
 .pytest_cache
 backend/.pytest_cache
 backend/bravespace.db
+defense-rehearsal
+start-rehearsal.bat

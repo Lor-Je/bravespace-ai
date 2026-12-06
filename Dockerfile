@@ -11,7 +11,9 @@ FROM python:3.11-slim
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
+    WEB_CONCURRENCY=1
 
 # System libs required for Pillow & ReportLab
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -29,4 +31,4 @@ RUN mkdir -p /app/backend/uploads
 WORKDIR /app/backend
 EXPOSE 8000
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --limit-concurrency 32 --timeout-keep-alive 5"]

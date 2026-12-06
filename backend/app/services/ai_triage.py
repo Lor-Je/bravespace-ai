@@ -107,11 +107,14 @@ Respond strictly with valid JSON only (no markdown formatting, no backticks, no 
 }}
 """
     contents: List[Any] = [prompt]
+    opened_images: List[Image.Image] = []
     if image_paths:
         for p in image_paths:
             if p and os.path.exists(p):
                 try:
                     pil_img = Image.open(p)
+                    pil_img.thumbnail((1024, 1024))
+                    opened_images.append(pil_img)
                     contents.append(pil_img)
                 except Exception as img_err:
                     print(f"[Gemini Image Load Warning]: {img_err}")
@@ -127,41 +130,48 @@ Respond strictly with valid JSON only (no markdown formatting, no backticks, no 
     seen = set()
     unique_candidates = [m for m in candidate_models if not (m in seen or seen.add(m))]
 
-    # 1. Primary: Use official google.genai Client
     try:
-        from google import genai
-        client = genai.Client(api_key=key)
-        for model_name in unique_candidates:
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=contents
-                )
-                if response and response.text:
-                    raw_text = response.text.strip()
-                    break
-            except Exception as model_err:
-                print(f"[Gemini Model '{model_name}' Notice]: {model_err}")
-                continue
-    except Exception as e:
-        print(f"[google.genai SDK Notice]: {e}")
-
-    # 2. Secondary fallback: google.generativeai
-    if not raw_text:
+        # 1. Primary: Use official google.genai Client
         try:
-            import google.generativeai as legacy_genai
-            legacy_genai.configure(api_key=key)
+            from google import genai
+            client = genai.Client(api_key=key)
             for model_name in unique_candidates:
                 try:
-                    model = legacy_genai.GenerativeModel(model_name)
-                    response = model.generate_content(contents)
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=contents
+                    )
                     if response and response.text:
                         raw_text = response.text.strip()
                         break
-                except Exception:
+                except Exception as model_err:
+                    print(f"[Gemini Model '{model_name}' Notice]: {model_err}")
                     continue
-        except Exception as legacy_err:
-            print(f"[legacy genai Notice]: {legacy_err}")
+        except Exception as e:
+            print(f"[google.genai SDK Notice]: {e}")
+
+        # 2. Secondary fallback: google.generativeai
+        if not raw_text:
+            try:
+                import google.generativeai as legacy_genai
+                legacy_genai.configure(api_key=key)
+                for model_name in unique_candidates:
+                    try:
+                        model = legacy_genai.GenerativeModel(model_name)
+                        response = model.generate_content(contents)
+                        if response and response.text:
+                            raw_text = response.text.strip()
+                            break
+                    except Exception:
+                        continue
+            except Exception as legacy_err:
+                print(f"[legacy genai Notice]: {legacy_err}")
+    finally:
+        for im in opened_images:
+            try:
+                im.close()
+            except Exception:
+                pass
 
     if not raw_text:
         print("[Gemini Multimodal AI Notice]: All model candidates failed or quota exceeded. Using local heuristic fallback.")
