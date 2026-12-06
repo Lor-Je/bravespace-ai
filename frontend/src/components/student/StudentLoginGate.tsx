@@ -13,21 +13,21 @@ interface StudentLoginGateProps {
 
 const DEMO_UC_MAIN_STUDENTS = [
   {
-    id: '2026-0001',
+    id: '23804800',
     name: 'Juan Dela Cruz',
     info: 'Grade 11 STEM - Curie (K-12)',
     campus: 'UC Main Campus',
     allowed: true,
   },
   {
-    id: '2026-0002',
+    id: '237842451',
     name: 'Maria Clara Reyes',
     info: 'BSIT 3rd Year - Sec A (College)',
     campus: 'UC Main Campus',
     allowed: true,
   },
   {
-    id: '2026-0003',
+    id: '23819402',
     name: 'Miguel Santos',
     info: 'Grade 9 - Rizal (K-12)',
     campus: 'UC Main Campus',
@@ -99,10 +99,11 @@ export const StudentLoginGate: React.FC<StudentLoginGateProps> = ({
                 <IdCard className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
+                  inputMode="numeric"
                   required
-                  placeholder="e.g. 2026-0001"
+                  placeholder="e.g. 23804800 or 237842451"
                   value={studentId}
-                  onChange={(e) => setStudentId(e.target.value)}
+                  onChange={(e) => setStudentId(e.target.value.replace(/[^0-9]/g, ''))}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>

@@ -85,14 +85,14 @@ def test_anonymous_report_submission_and_token_lookup():
 
     # 2. Non-UC-Main Campus student (UC Banilad) must be blocked (403)
     banilad_res = client.post("/api/v1/auth/student-login", json={
-        "student_id_number": "2026-9999",
+        "student_id_number": "24909999",
         "password": "StudentPass123!"
     })
     assert banilad_res.status_code == 403
 
-    # Clear any prior test reports for student 2026-0001 using ORM cascade so no orphan rows remain
+    # Clear any prior test reports for student 23804800 using ORM cascade so no orphan rows remain
     db = SessionLocal()
-    student = db.query(User).filter(User.student_id_number == "2026-0001").first()
+    student = db.query(User).filter(User.student_id_number == "23804800").first()
     if student:
         for rep in db.query(IncidentReport).filter(IncidentReport.student_user_id == student.user_id).all():
             db.delete(rep)
@@ -101,12 +101,12 @@ def test_anonymous_report_submission_and_token_lookup():
 
     # 3. Verified UC Main Campus student login
     login_res = client.post("/api/v1/auth/student-login", json={
-        "student_id_number": "2026-0001",
+        "student_id_number": "23804800",
         "password": "StudentPass123!"
     })
     assert login_res.status_code == 200
     login_data = login_res.json()
-    assert login_data["user"]["student_id_number"] == "2026-0001"
+    assert login_data["user"]["student_id_number"] == "23804800"
     assert login_data["weekly_quota"]["weekly_limit"] == 3
     assert login_data["weekly_quota"]["reports_remaining_this_week"] == 3
     student_headers = {"Authorization": f"Bearer {login_data['access_token']}"}
@@ -150,9 +150,9 @@ def test_anonymous_report_submission_and_token_lookup():
     assert res_msg.status_code == 200
     assert res_msg.json()["sender_type"] == "STUDENT"
 
-    # Clean up test reports for 2026-0001 using ORM cascade so demo account stays fresh with 3/3 quota
+    # Clean up test reports for 23804800 using ORM cascade so demo account stays fresh with 3/3 quota
     db = SessionLocal()
-    student = db.query(User).filter(User.student_id_number == "2026-0001").first()
+    student = db.query(User).filter(User.student_id_number == "23804800").first()
     if student:
         for rep in db.query(IncidentReport).filter(IncidentReport.student_user_id == student.user_id).all():
             db.delete(rep)

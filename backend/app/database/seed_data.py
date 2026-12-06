@@ -589,13 +589,32 @@ def ensure_demo_students_seeded():
         if not uc_main:
             return
 
+        # Migrate any legacy hyphenated demo IDs to real UC 8-9 digit numeric School IDs
+        legacy_map = {
+            "2026-0001": ("23804800", "23804800@uc.edu.ph"),
+            "2026-0002": ("237842451", "237842451@uc.edu.ph"),
+            "2026-0003": ("23819402", "23819402@uc.edu.ph"),
+            "2026-9999": ("24909999", "24909999@uc.edu.ph"),
+        }
+        migrated = False
+        for old_id, (new_id, new_email) in legacy_map.items():
+            old_user = db.query(User).filter(User.student_id_number == old_id).first()
+            if old_user:
+                conflict = db.query(User).filter(User.student_id_number == new_id).first()
+                if not conflict:
+                    old_user.student_id_number = new_id
+                    old_user.email = new_email
+                    migrated = True
+        if migrated:
+            db.commit()
+
         demo_students = [
             {
                 "school_id": uc_main.school_id,
                 "first_name": "Juan",
                 "last_name": "Dela Cruz",
-                "email": "2026-0001@uc.edu.ph",
-                "student_id_number": "2026-0001",
+                "email": "23804800@uc.edu.ph",
+                "student_id_number": "23804800",
                 "grade_section": "Grade 11 STEM - Curie",
                 "department": "K12_BasicEd",
                 "campus_code": "UC-MAIN",
@@ -605,8 +624,8 @@ def ensure_demo_students_seeded():
                 "school_id": uc_main.school_id,
                 "first_name": "Maria Clara",
                 "last_name": "Reyes",
-                "email": "2026-0002@uc.edu.ph",
-                "student_id_number": "2026-0002",
+                "email": "237842451@uc.edu.ph",
+                "student_id_number": "237842451",
                 "grade_section": "BSIT 3rd Year - Section A",
                 "department": "College_OSA",
                 "campus_code": "UC-MAIN",
@@ -616,8 +635,8 @@ def ensure_demo_students_seeded():
                 "school_id": uc_main.school_id,
                 "first_name": "Miguel",
                 "last_name": "Santos",
-                "email": "2026-0003@uc.edu.ph",
-                "student_id_number": "2026-0003",
+                "email": "23819402@uc.edu.ph",
+                "student_id_number": "23819402",
                 "grade_section": "Grade 9 - Rizal",
                 "department": "K12_BasicEd",
                 "campus_code": "UC-MAIN",
@@ -630,8 +649,8 @@ def ensure_demo_students_seeded():
                 "school_id": uc_banilad.school_id,
                 "first_name": "Carlo",
                 "last_name": "Villanueva",
-                "email": "2026-9999@uc.edu.ph",
-                "student_id_number": "2026-9999",
+                "email": "24909999@uc.edu.ph",
+                "student_id_number": "24909999",
                 "grade_section": "BSCS 2nd Year - Banilad",
                 "department": "College_OSA",
                 "campus_code": "UC-BANILAD",
