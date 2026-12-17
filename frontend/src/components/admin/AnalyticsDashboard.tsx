@@ -59,7 +59,7 @@ export const AnalyticsDashboard: React.FC = () => {
 
   const totalSeverityCount = severityData.reduce((acc, item) => acc + item.value, 0);
 
-  const typologyData = Object.entries(analytics.bullying_type_distribution || {}).map(([key, val]) => ({
+  const bullyingTypeData = Object.entries(analytics.bullying_type_distribution || {}).map(([key, val]) => ({
     name: key,
     count: val,
   }));
@@ -340,7 +340,7 @@ export const AnalyticsDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Typology Distribution Bar Chart */}
+      {/* Incident Type Distribution Bar Chart */}
       <div className="p-5 sm:p-6 rounded-3xl liquid-glass space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-white/40 dark:border-white/10">
           <div className="w-9 h-9 rounded-2xl neu-pill flex items-center justify-center text-sky-500 shrink-0">
@@ -348,19 +348,19 @@ export const AnalyticsDashboard: React.FC = () => {
           </div>
           <div>
             <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-tight">
-              Bullying Typology Breakdown (DepEd RA 10627)
+              Incident Type Distribution (DepEd RA 10627)
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Incidents classified under Philippine Anti-Bullying Act & Safe Spaces Act categories
+              Incidents classified by type under Philippine Anti-Bullying Act & Safe Spaces Act
             </p>
           </div>
         </div>
 
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={typologyData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+            <BarChart data={bullyingTypeData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
               <defs>
-                <linearGradient id="typologyBar" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id="bullyingTypeBar" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#0EA5E9" stopOpacity={0.95} />
                   <stop offset="100%" stopColor="#6366F1" stopOpacity={0.85} />
                 </linearGradient>
@@ -379,7 +379,7 @@ export const AnalyticsDashboard: React.FC = () => {
                   color: '#FFFFFF',
                 }}
               />
-              <Bar dataKey="count" name="Incidents" fill="url(#typologyBar)" radius={[10, 10, 4, 4]} maxBarSize={54} />
+              <Bar dataKey="count" name="Incidents" fill="url(#bullyingTypeBar)" radius={[10, 10, 4, 4]} maxBarSize={54} />
             </BarChart>
           </ResponsiveContainer>
         </div>

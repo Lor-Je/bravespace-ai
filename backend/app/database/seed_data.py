@@ -1,4 +1,7 @@
 import os
+import math
+import struct
+import wave
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
@@ -6,12 +9,14 @@ from PIL import Image, ImageDraw, ImageFont
 from app.database.connection import SessionLocal, Base, engine
 from app.database.models import (
     School, User, IncidentReport, AITriage, Evidence, Case,
-    MediationSession, BehavioralAgreement, AuditLog, CaseMessage, ComplianceReport
+    MediationSession, BehavioralAgreement, AuditLog, CaseMessage, ComplianceReport,
+    ConferenceNotification
 )
 from app.core.security import get_password_hash
 from app.core.config import settings
 from app.services.ai_triage import analyze_incident_report
 from app.services.pdf_generator import generate_deped_ra10627_pdf
+from app.services.notification_service import create_conference_notifications, to_naive_utc
 
 def create_sample_evidence_images():
     upload_dir = settings.UPLOAD_FOLDER
@@ -45,6 +50,26 @@ def create_sample_evidence_images():
                 img2.save(str(target), "WEBP")
         img2.close()
 
+    # Synthesize a valid tiny 2-second WAV audio clip for Case 3 streaming audio demo
+    wav_target = upload_dir / "evidence_gate_voicemail.wav"
+    if not wav_target.exists():
+        sample_rate = 8000
+        duration_sec = 2
+        num_samples = sample_rate * duration_sec
+        with wave.open(str(wav_target), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)  # 16-bit PCM
+            wf.setframerate(sample_rate)
+            frames = bytearray()
+            for i in range(num_samples):
+                t = i / sample_rate
+                # Gentle two-tone voicemail chime cadence (440 Hz then 523 Hz) with fade
+                freq = 440.0 if t < 0.9 else (0.0 if t < 1.1 else 523.25)
+                amp = 0.25 if freq > 0 else 0.0
+                sample = int(32767 * amp * math.sin(2.0 * math.pi * freq * t))
+                frames.extend(struct.pack("<h", sample))
+            wf.writeframes(bytes(frames))
+
 def ensure_schema_migrations():
     """Ensure SQLite/PostgreSQL columns exist for consultation and dispatch feature additions."""
     from sqlalchemy import inspect as sa_inspect, text
@@ -68,6 +93,11 @@ def ensure_schema_migrations():
                 ("csu_dispatched", "BOOLEAN DEFAULT FALSE"),
                 ("csu_dispatch_notes", "TEXT"),
                 ("csu_dispatched_at", "TIMESTAMP"),
+            ],
+            "mediation_sessions": [
+                ("venue", "VARCHAR(200) DEFAULT 'UC Main Guidance Office - Room 204'"),
+                ("reminder_lead_hours", "VARCHAR(50) DEFAULT '24,2'"),
+                ("cancellation_reason", "TEXT"),
             ],
         }
         for table, cols in migrations.items():
@@ -96,6 +126,7 @@ def seed_database(force_reseed=False):
         return
 
     # Clear old non-UC records if any
+    db.query(ConferenceNotification).delete()
     db.query(ComplianceReport).delete()
     db.query(AuditLog).delete()
     db.query(CaseMessage).delete()
@@ -258,15 +289,38 @@ def seed_database(force_reseed=False):
         power_imbalance_safe=True,
         voluntary_consent=True,
         pre_conference_notes="Both UC Main students willing to participate in facilitated restorative dialogue. Offender acknowledged improper conduct and expressed remorse.",
-        conference_schedule=now - timedelta(days=2),
+        conference_schedule=to_naive_utc(now - timedelta(days=2)),
+        venue="UC Main Guidance Office - Room 204",
+        reminder_lead_hours="24,2",
         session_outcome="CONSENSUS_REACHED",
         facilitator_notes="Productive 45-minute mediation circle at UC Main Guidance Office. Offender apologized genuinely. Victim agreed to reconciliation terms under counselor guidance.",
         agreement_terms="Offender commits to formal written apology, 10 hours positive campus peer mentoring, and zero further hallway interactions during lunch periods.",
-        follow_up_date=now + timedelta(days=12),
+        follow_up_date=to_naive_utc(now + timedelta(days=12)),
         status="COMPLETED",
         created_at=now - timedelta(days=3)
     )
     db.add(med1)
+
+    # Upcoming follow-up conference on Case 1 (2 days from now at 10:00)
+    followup_dt1 = to_naive_utc(now + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+    med1_followup = MediationSession(
+        case_id=case1.case_id,
+        counselor_id=k12_counselor.user_id,
+        pre_conference_done=True,
+        victim_readiness=4,
+        offender_accountability=4,
+        power_imbalance_safe=True,
+        voluntary_consent=True,
+        pre_conference_notes="Follow-up restorative progress review scheduled in CPC Conference Room.",
+        conference_schedule=followup_dt1,
+        venue="CPC Conference Room",
+        reminder_lead_hours="48,24,2",
+        session_outcome="PENDING",
+        facilitator_notes="Bi-weekly Behavioral Repair Agreement progress check-in.",
+        status="SCHEDULED",
+        created_at=now - timedelta(hours=6)
+    )
+    db.add(med1_followup)
 
     agr1 = BehavioralAgreement(
         case_id=case1.case_id,
@@ -366,6 +420,11 @@ def seed_database(force_reseed=False):
         power_imbalance_safe=True,
         voluntary_consent=True,
         pre_conference_notes="Intake scheduled at UC Banilad guidance office. Working with campus IT coordinator on fake account takedown request.",
+        conference_schedule=to_naive_utc(now + timedelta(hours=3)),
+        venue="UC Main Guidance Office - Room 204",
+        reminder_lead_hours="24,2",
+        session_outcome="PENDING",
+        facilitator_notes="Pre-conference safety intake & Messenger takedown review.",
         status="SCHEDULED",
         created_at=now - timedelta(days=1)
     )
@@ -416,6 +475,20 @@ def seed_database(force_reseed=False):
         opened_at=now - timedelta(hours=8)
     )
     db.add(case3)
+
+    wav_path = settings.UPLOAD_FOLDER / "evidence_gate_voicemail.wav"
+    wav_kb = max(1, wav_path.stat().st_size // 1024) if wav_path.exists() else 32
+    ev3_audio = Evidence(
+        report_id=rep3.report_id,
+        file_name="evidence_gate_voicemail.wav",
+        file_path=str(wav_path),
+        file_type="audio/wav",
+        file_size_kb=wav_kb,
+        exif_stripped=True,
+        metadata_summary="Filename anonymized & container metadata isolated for RA 10173 streaming playback.",
+        uploaded_at=now - timedelta(hours=9)
+    )
+    db.add(ev3_audio)
 
     # Incident 4: UC METC Maritime Campus - Resolved Physical Case with DepEd RA 10627 Filing
     token4 = "BSA-2026-P2L88"
@@ -568,9 +641,29 @@ def seed_database(force_reseed=False):
     )
     db.add_all([audit1, audit2, audit3])
 
+    db.flush()
+    # Seed initial conference notifications & days/hours reminders for Case 1 and Case 2
+    create_conference_notifications(
+        db=db,
+        case=case2,
+        session=med2,
+        event_type="SCHEDULED",
+        actor_name="Maria Corazon Dela Cruz, RGC",
+        post_system_message=True,
+    )
+    create_conference_notifications(
+        db=db,
+        case=case1,
+        session=med1_followup,
+        event_type="SCHEDULED",
+        actor_name="Maria Corazon Dela Cruz, RGC",
+        post_system_message=True,
+    )
+
     db.commit()
     db.close()
     ensure_demo_students_seeded()
+    ensure_panel_revision_seeds()
     print("University of Cebu schools and cases successfully seeded!")
 
 
@@ -708,6 +801,143 @@ def ensure_demo_students_seeded():
             print("Verified UC Main Campus demo student accounts seeded.")
     except Exception as err:
         print(f"Student seed notice: {err}")
+    finally:
+        db.close()
+
+
+def ensure_panel_revision_seeds():
+    """
+    Idempotently ensures existing databases also have:
+    - Sample streaming .wav audio clip on Case 3 (BSA-2026-C9V33)
+    - Upcoming conference on Case 2 (BSA-2026-R4M17, ~3 hours from now)
+    - Follow-up conference on Case 1 (BSA-2026-X8K92, ~2 days from now at 10:00)
+    - Initial ConferenceNotification records (both hours-before & days-before reminders)
+    """
+    create_sample_evidence_images()
+    db = SessionLocal()
+    try:
+        now = datetime.now(timezone.utc)
+        now_naive = to_naive_utc(now)
+        k12_counselor = db.query(User).filter(User.email == "counselor.k12@bravespace.edu").first()
+        changed = False
+
+        # 1. Sample audio clip on Case 3 (BSA-2026-C9V33)
+        rep3 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-C9V33").first()
+        if rep3:
+            has_wav = db.query(Evidence).filter(
+                Evidence.report_id == rep3.report_id,
+                Evidence.file_name == "evidence_gate_voicemail.wav",
+            ).first()
+            if not has_wav:
+                wav_path = settings.UPLOAD_FOLDER / "evidence_gate_voicemail.wav"
+                wav_kb = max(1, wav_path.stat().st_size // 1024) if wav_path.exists() else 32
+                db.add(Evidence(
+                    report_id=rep3.report_id,
+                    file_name="evidence_gate_voicemail.wav",
+                    file_path=str(wav_path),
+                    file_type="audio/wav",
+                    file_size_kb=wav_kb,
+                    exif_stripped=True,
+                    metadata_summary="Filename anonymized & container metadata isolated for RA 10173 streaming playback.",
+                    uploaded_at=now - timedelta(hours=9),
+                ))
+                changed = True
+
+        # 2. Upcoming conference on Case 2 (BSA-2026-R4M17, 3 hours from now)
+        rep2 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-R4M17").first()
+        if rep2 and rep2.case_file:
+            case2 = rep2.case_file
+            med2 = (
+                db.query(MediationSession)
+                .filter(MediationSession.case_id == case2.case_id)
+                .order_by(MediationSession.created_at.desc())
+                .first()
+            )
+            if med2 and (med2.conference_schedule is None or (med2.status == "SCHEDULED" and med2.conference_schedule < now_naive)):
+                med2.conference_schedule = to_naive_utc(now + timedelta(hours=3))
+                med2.venue = med2.venue or "UC Main Guidance Office - Room 204"
+                med2.reminder_lead_hours = med2.reminder_lead_hours or "24,2"
+                med2.status = "SCHEDULED"
+                changed = True
+            elif not med2 and k12_counselor:
+                med2 = MediationSession(
+                    case_id=case2.case_id,
+                    counselor_id=k12_counselor.user_id,
+                    conference_schedule=to_naive_utc(now + timedelta(hours=3)),
+                    venue="UC Main Guidance Office - Room 204",
+                    reminder_lead_hours="24,2",
+                    session_outcome="PENDING",
+                    status="SCHEDULED",
+                )
+                db.add(med2)
+                db.flush()
+                changed = True
+
+            if med2 and not db.query(ConferenceNotification).filter(ConferenceNotification.case_id == case2.case_id).first():
+                create_conference_notifications(
+                    db=db,
+                    case=case2,
+                    session=med2,
+                    event_type="SCHEDULED",
+                    actor_name="Maria Corazon Dela Cruz, RGC",
+                    post_system_message=False,
+                )
+                changed = True
+
+        # 3. Follow-up conference on Case 1 (BSA-2026-X8K92, 2 days from now at 10:00)
+        rep1 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-X8K92").first()
+        if rep1 and rep1.case_file and k12_counselor:
+            case1 = rep1.case_file
+            upcoming_med1 = (
+                db.query(MediationSession)
+                .filter(
+                    MediationSession.case_id == case1.case_id,
+                    MediationSession.status == "SCHEDULED",
+                    MediationSession.conference_schedule.isnot(None),
+                )
+                .order_by(MediationSession.created_at.desc())
+                .first()
+            )
+            if not upcoming_med1:
+                followup_dt1 = to_naive_utc(now + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+                upcoming_med1 = MediationSession(
+                    case_id=case1.case_id,
+                    counselor_id=k12_counselor.user_id,
+                    pre_conference_done=True,
+                    victim_readiness=4,
+                    offender_accountability=4,
+                    power_imbalance_safe=True,
+                    voluntary_consent=True,
+                    pre_conference_notes="Follow-up restorative progress review scheduled in CPC Conference Room.",
+                    conference_schedule=followup_dt1,
+                    venue="CPC Conference Room",
+                    reminder_lead_hours="48,24,2",
+                    session_outcome="PENDING",
+                    facilitator_notes="Bi-weekly Behavioral Repair Agreement progress check-in.",
+                    status="SCHEDULED",
+                )
+                db.add(upcoming_med1)
+                db.flush()
+                changed = True
+            elif upcoming_med1.conference_schedule < now_naive:
+                upcoming_med1.conference_schedule = to_naive_utc(now + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+                changed = True
+
+            if upcoming_med1 and not db.query(ConferenceNotification).filter(ConferenceNotification.case_id == case1.case_id).first():
+                create_conference_notifications(
+                    db=db,
+                    case=case1,
+                    session=upcoming_med1,
+                    event_type="SCHEDULED",
+                    actor_name="Maria Corazon Dela Cruz, RGC",
+                    post_system_message=False,
+                )
+                changed = True
+
+        if changed:
+            db.commit()
+    except Exception as err:
+        print(f"Panel revision seed notice: {err}")
     finally:
         db.close()
 

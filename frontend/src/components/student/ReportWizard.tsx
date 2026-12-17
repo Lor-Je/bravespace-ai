@@ -6,8 +6,90 @@ import {
   Shield, ShieldCheck, Upload, CheckCircle2, AlertCircle, Copy, Check,
   Sparkles, Eye, Lock, ArrowRight, ArrowLeft, RefreshCw, FileText,
   School as SchoolIcon, ShieldAlert, HeartHandshake, HelpCircle,
-  MessageSquare, UserX, Globe, Flame, AlertTriangle, Scale, Gavel, X
+  MessageSquare, UserX, Globe, Flame, AlertTriangle, Scale, Gavel, X,
+  Image as ImageIcon, Video, Volume2
 } from 'lucide-react';
+
+type EvidenceMediaKind = 'image' | 'video' | 'audio';
+
+const EVIDENCE_ACCEPT_ATTR =
+  'image/*,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm';
+
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+
+const detectEvidenceMediaKind = (ev: {
+  media_kind?: string;
+  file_type?: string;
+  file_name?: string;
+  file_path?: string;
+}): EvidenceMediaKind => {
+  if (ev.media_kind === 'video' || ev.media_kind === 'audio' || ev.media_kind === 'image') {
+    return ev.media_kind;
+  }
+  const mime = (ev.file_type || '').toLowerCase();
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
+  if (mime.startsWith('image/')) return 'image';
+  const name = (ev.file_name || ev.file_path || '').toLowerCase();
+  if (/\.(mp4|webm|mov|m4v)$/i.test(name)) return 'video';
+  if (/\.(mp3|wav|ogg|m4a|aac)$/i.test(name)) return 'audio';
+  return 'image';
+};
+
+const validateEvidenceFile = (file: File): { kind?: EvidenceMediaKind; error?: string } => {
+  const mime = (file.type || '').toLowerCase();
+  const name = file.name.toLowerCase();
+
+  const isImage = mime.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/i.test(name);
+  const isVideo =
+    mime === 'video/mp4' ||
+    mime === 'video/webm' ||
+    mime === 'video/quicktime' ||
+    /\.(mp4|mov)$/i.test(name) ||
+    (!mime.startsWith('audio/') && /\.webm$/i.test(name));
+  const isAudio =
+    mime === 'audio/mpeg' ||
+    mime === 'audio/mp3' ||
+    mime === 'audio/wav' ||
+    mime === 'audio/x-wav' ||
+    mime === 'audio/ogg' ||
+    mime === 'audio/mp4' ||
+    mime === 'audio/x-m4a' ||
+    mime === 'audio/m4a' ||
+    mime === 'audio/webm' ||
+    mime === 'audio/aac' ||
+    /\.(mp3|wav|ogg|m4a|aac)$/i.test(name);
+
+  if (isImage) {
+    if (file.size > MAX_IMAGE_BYTES) {
+      return { error: `"${file.name}" exceeds the 15 MB limit for image files.` };
+    }
+    return { kind: 'image' };
+  }
+  if (isAudio) {
+    if (file.size > MAX_MEDIA_BYTES) {
+      return { error: `"${file.name}" exceeds the 25 MB limit for audio recordings.` };
+    }
+    return { kind: 'audio' };
+  }
+  if (isVideo) {
+    if (file.size > MAX_MEDIA_BYTES) {
+      return { error: `"${file.name}" exceeds the 25 MB limit for video clips.` };
+    }
+    return { kind: 'video' };
+  }
+
+  return {
+    error: `Unsupported file format "${file.name}". Please upload photos (JPG, PNG, WEBP), audio recordings (MP3, WAV, M4A, OGG), or video clips (MP4, WEBM, MOV).`,
+  };
+};
+
+const formatEvidenceSize = (kb?: number): string => {
+  if (!kb || kb <= 0) return '< 1 KB';
+  if (kb >= 1024) return `${(kb / 1024).toFixed(1)} MB`;
+  return `${kb} KB`;
+};
 
 interface ReportWizardProps {
   studentUser: User;
@@ -100,25 +182,41 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        const validation = validateEvidenceFile(file);
+        if (validation.error || !validation.kind) {
+          throw new Error(validation.error || 'Unsupported file type.');
+        }
+
         const res = await api.uploadEvidence(file);
+        const sanitizedName = res.sanitized_filename || file.name;
+        const resolvedKind: EvidenceMediaKind =
+          res.media_kind === 'image' || res.media_kind === 'audio' || res.media_kind === 'video'
+            ? res.media_kind
+            : validation.kind;
         const newEv: Evidence = {
           evidence_id: res.evidence_id,
-          file_name: res.sanitized_filename || file.name,
+          file_name: sanitizedName,
           file_path: res.file_path,
-          file_type: file.type,
-          file_size_kb: res.file_size_kb || Math.round(file.size / 1024),
+          file_type: res.file_type || file.type,
+          file_size_kb: res.file_size_kb || Math.max(1, Math.round(file.size / 1024)),
           exif_stripped: res.exif_stripped ?? true,
           metadata_summary: typeof res.metadata_summary === 'object' ? res.metadata_summary?.details : res.metadata_summary,
           uploaded_at: new Date().toISOString(),
+          media_kind: resolvedKind,
+          stream_url: res.stream_url || `/api/v1/evidence/stream/${encodeURIComponent(sanitizedName)}`,
         };
         setUploadedEvidences((prev) => [...prev, newEv]);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to upload and sanitize image evidence.');
+      setError(err.message || 'Failed to upload and protect media evidence.');
     } finally {
       setUploadingFiles(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleRemoveEvidence = (evidenceId: number) => {
+    setUploadedEvidences((prev) => prev.filter((item) => item.evidence_id !== evidenceId));
   };
 
   const handleSubmit = async () => {
@@ -365,7 +463,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
             >
               <span>{s}</span>
               <span className="hidden sm:inline text-[11px]">
-                {s === 1 ? 'Campus' : s === 2 ? 'Typology' : s === 3 ? 'Narrative' : 'Evidence'}
+                {s === 1 ? 'Campus' : s === 2 ? 'Type' : s === 3 ? 'Narrative' : 'Evidence'}
               </span>
             </div>
           ))}
@@ -451,7 +549,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
         </div>
       )}
 
-      {/* STEP 2: Typology, Location, Frequency */}
+      {/* STEP 2: Incident Type, Location, Frequency */}
       {step === 2 && (
         <div className="py-6 space-y-6 animate-slide-up">
           <div>
@@ -704,60 +802,225 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
         </div>
       )}
 
-      {/* STEP 4: Image Evidence & Metadata Stripping Preview */}
+      {/* STEP 4: Multimodal Evidence (Images, Audio & Video) & Privacy Protection */}
       {step === 4 && (
         <div className="py-6 space-y-6 animate-slide-up">
           <div>
             <label className="block font-bold text-sm text-[var(--text-primary)] mb-1">
               Upload Supporting Evidence (Optional)
             </label>
-            <p className="text-xs text-[var(--text-muted)] mb-3">
-              Upload screenshots of messages, social media posts, or photos. Every image is automatically scrubbed of EXIF GPS coordinates, camera serials, and timestamps.
+            <p className="text-xs text-[var(--text-muted)] mb-3 leading-relaxed">
+              Attach <strong>Photos, Screenshots, Audio Recordings (.mp3/.wav/.m4a), or Video Clips (.mp4/.webm/.mov)</strong>. Images are scrubbed of EXIF GPS &amp; camera metadata, and audio/video files are anonymized for secure RA 10173 streaming playback.
             </p>
 
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="p-6 rounded-2xl border-2 border-dashed border-sky-400/60 hover:border-sky-500 bg-pro-card hover:bg-pro-surface transition-all text-center cursor-pointer btn-tactile group shadow-sm"
+              className="p-6 rounded-2xl border-2 border-dashed border-sky-400/60 hover:border-sky-500 liquid-glass transition-all text-center cursor-pointer btn-tactile group shadow-sm"
             >
               <input
                 type="file"
                 ref={fileInputRef}
                 onChange={handleFileUpload}
-                accept="image/*"
+                accept={EVIDENCE_ACCEPT_ATTR}
                 multiple
                 className="hidden"
               />
-              <Upload className="w-8 h-8 text-sky-500 mx-auto mb-2 group-hover:-translate-y-1 transition-transform" />
-              <span className="font-bold text-xs text-[var(--text-primary)] block">
-                {uploadingFiles ? 'Sanitizing & Purging EXIF Metadata...' : 'Click to Upload Screenshots or Photos'}
+              <div className="flex items-center justify-center gap-2 mb-2.5">
+                <span className="w-9 h-9 rounded-xl neu-pill flex items-center justify-center text-sky-500 group-hover:-translate-y-0.5 transition-transform">
+                  <ImageIcon className="w-4 h-4" />
+                </span>
+                <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md group-hover:-translate-y-1 transition-transform">
+                  <Upload className="w-5 h-5" />
+                </span>
+                <span className="w-9 h-9 rounded-xl neu-pill flex items-center justify-center text-indigo-500 group-hover:-translate-y-0.5 transition-transform">
+                  <Video className="w-4 h-4" />
+                </span>
+                <span className="w-9 h-9 rounded-xl neu-pill flex items-center justify-center text-emerald-500 group-hover:-translate-y-0.5 transition-transform">
+                  <Volume2 className="w-4 h-4" />
+                </span>
+              </div>
+              <span className="font-bold text-xs sm:text-sm text-[var(--text-primary)] block">
+                {uploadingFiles
+                  ? 'Sanitizing & Protecting Media Evidence...'
+                  : 'Click to Upload Photos, Screenshots, Audio Recordings, or Video Clips'}
               </span>
-              <span className="text-[11px] text-[var(--text-muted)] mt-0.5 block">
-                Supports PNG, JPG, WEBP • Max 10MB per file
+              <span className="text-[11px] text-[var(--text-muted)] mt-1 block">
+                Images: PNG, JPG, WEBP (up to 15 MB) • Audio: MP3, WAV, M4A, OGG (up to 25 MB) • Video: MP4, WEBM, MOV (up to 25 MB)
               </span>
+            </div>
+          </div>
+
+          {/* Calming Multimodal AI Verification & Anonymity Note */}
+          <div className="p-4 rounded-2xl liquid-glass border-sky-400/45 flex items-start gap-3 text-xs">
+            <span className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4" />
+            </span>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-bold text-slate-900 dark:text-white">
+                  BraveSpace Multimodal AI Review
+                </span>
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full neu-pill text-sky-700 dark:text-sky-300">
+                  Photos • Videos • Audio
+                </span>
+              </div>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                Uploaded <strong>Photos, Videos, and Audio</strong> are automatically inspected by{' '}
+                <strong>BraveSpace Multimodal AI</strong> to accurately calibrate incident severity and
+                credibility—while stripping identifying metadata and protecting your student anonymity.
+              </p>
             </div>
           </div>
 
           {/* Uploaded Files Preview */}
           {uploadedEvidences.length > 0 && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 block">
-                Sanitized Evidence Files ({uploadedEvidences.length})
+                Protected Evidence Files ({uploadedEvidences.length})
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {uploadedEvidences.map((ev) => (
-                  <div
-                    key={ev.evidence_id}
-                    className="p-3 rounded-xl bg-pro-card border border-emerald-500/50 flex items-center justify-between gap-3 text-xs shadow-glow-emerald"
-                  >
-                    <div className="flex items-center gap-2.5 truncate">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span className="font-bold text-[var(--text-primary)] truncate text-xs">{ev.file_name}</span>
+              <div className="grid grid-cols-1 gap-3">
+                {uploadedEvidences.map((ev) => {
+                  const mediaKind = detectEvidenceMediaKind(ev);
+                  const cleanName = ev.file_name || (ev.file_path ? ev.file_path.split(/[/\\]/).pop() || 'evidence' : 'evidence');
+                  const streamUrl = ev.stream_url || `/api/v1/evidence/stream/${encodeURIComponent(cleanName)}`;
+                  const fallbackImgUrl = `/uploads/${encodeURIComponent(cleanName)}`;
+
+                  if (mediaKind === 'video') {
+                    return (
+                      <div
+                        key={ev.evidence_id}
+                        className="p-4 rounded-2xl liquid-glass border-indigo-400/45 space-y-2.5 shadow-sm"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                              <Video className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="font-bold text-xs text-slate-900 dark:text-white block truncate">
+                                {cleanName}
+                              </span>
+                              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                {formatEvidenceSize(ev.file_size_kb)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40">
+                              Streaming Video • Privacy Protected
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEvidence(ev.evidence_id)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                              title="Remove evidence"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <video
+                          controls
+                          preload="metadata"
+                          src={streamUrl}
+                          className="w-full max-h-56 rounded-xl bg-slate-950 border border-slate-200/40 dark:border-slate-700/60"
+                        />
+                      </div>
+                    );
+                  }
+
+                  if (mediaKind === 'audio') {
+                    return (
+                      <div
+                        key={ev.evidence_id}
+                        className="p-4 rounded-2xl liquid-glass border-emerald-400/45 space-y-2.5 shadow-sm"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                              <Volume2 className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0">
+                              <span className="font-bold text-xs text-slate-900 dark:text-white block truncate">
+                                {cleanName}
+                              </span>
+                              <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                {formatEvidenceSize(ev.file_size_kb)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40">
+                              Audio Recording • Privacy Protected
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveEvidence(ev.evidence_id)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                              title="Remove evidence"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <audio
+                          controls
+                          preload="metadata"
+                          src={streamUrl}
+                          className="w-full"
+                        />
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={ev.evidence_id}
+                      className="p-3.5 rounded-2xl liquid-glass border-emerald-500/45 flex items-center justify-between gap-3 text-xs shadow-sm"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-14 h-14 rounded-xl overflow-hidden border border-slate-200/80 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 shrink-0">
+                          <img
+                            src={streamUrl}
+                            alt={cleanName}
+                            className="w-full h-full object-cover"
+                            onError={(imgEvt) => {
+                              const img = imgEvt.currentTarget;
+                              if (!img.dataset.fallbackTried) {
+                                img.dataset.fallbackTried = '1';
+                                img.src = fallbackImgUrl;
+                              }
+                            }}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span className="font-bold text-slate-900 dark:text-white truncate text-xs">
+                              {cleanName}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 block mt-0.5">
+                            Photo / Screenshot • {formatEvidenceSize(ev.file_size_kb)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-500/15 px-2.5 py-0.5 rounded-full border border-emerald-400/40">
+                          EXIF Purged
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEvidence(ev.evidence_id)}
+                          className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+                          title="Remove evidence"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300 shrink-0 font-bold bg-emerald-500/15 px-2 py-0.5 rounded border border-emerald-400/40">
-                      EXIF PURGED
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

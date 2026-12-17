@@ -312,3 +312,629 @@ def test_lms_student_roster_and_first_time_activation():
         db.delete(o)
     db.commit()
     db.close()
+
+
+def test_booking_calendar_conflict_reschedule_cancel_and_notifications():
+    from datetime import datetime, timedelta, timezone
+    from app.database.connection import SessionLocal
+    from app.database.models import IncidentReport, MediationSession, ConferenceNotification
+    from app.services.notification_service import to_naive_utc
+
+    # Login as K12 Counselor and OSA Counselor
+    k12_login = client.post("/api/v1/auth/login", json={
+        "email": "counselor.k12@bravespace.edu",
+        "password": "CounselorPass123!"
+    })
+    assert k12_login.status_code == 200
+    k12_headers = {"Authorization": f"Bearer {k12_login.json()['access_token']}"}
+
+    osa_login = client.post("/api/v1/auth/login", json={
+        "email": "counselor.osa@bravespace.edu",
+        "password": "CounselorPass123!"
+    })
+    assert osa_login.status_code == 200
+    osa_headers = {"Authorization": f"Bearer {osa_login.json()['access_token']}"}
+
+    # Ensure Case 1 & Case 2 are active/non-dismissed in DB for testing
+    db = SessionLocal()
+    rep1 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-X8K92").first()
+    rep2 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-R4M17").first()
+    assert rep1 is not None and rep2 is not None
+    case1_id = rep1.case_file.case_id
+    case2_id = rep2.case_file.case_id
+    if rep1.case_file.case_status == "DISMISSED":
+        rep1.case_file.case_status = "AGREEMENT_MONITORING"
+    if rep2.case_file.case_status == "DISMISSED":
+        rep2.case_file.case_status = "PRE_CONFERENCE"
+    db.commit()
+    db.close()
+
+    target_date = (datetime.now(timezone.utc) + timedelta(days=5)).date()
+    target_date_str = target_date.isoformat()
+
+    # 1. Fetch booking calendar & verify vacant slots + department isolation
+    cal_res = client.get(
+        f"/api/v1/bookings/calendar?year={target_date.year}&month={target_date.month}&date={target_date_str}",
+        headers=k12_headers,
+    )
+    assert cal_res.status_code == 200
+    cal = cal_res.json()
+    assert len(cal["slots"]) == 8
+    assert len(cal["venues"]) >= 3
+    assert all(c["educational_level"] == "K12_BasicEd" for c in cal["available_cases"])
+    slot_14 = next(s for s in cal["slots"] if s["time_24"] == "14:00")
+    assert slot_14["is_vacant"] is True
+
+    osa_cal = client.get("/api/v1/bookings/calendar", headers=osa_headers)
+    assert osa_cal.status_code == 200
+    assert all(c["educational_level"] == "College_OSA" for c in osa_cal.json()["available_cases"])
+
+    # 2. Book vacant 14:00 slot for Case 2
+    book_res = client.post("/api/v1/bookings", headers=k12_headers, json={
+        "case_id": case2_id,
+        "conference_schedule": f"{target_date_str}T14:00:00",
+        "venue": "UC Main Guidance Office - Room 204",
+        "reminder_lead_hours": "24,2",
+        "notes": "Restorative pre-conference intake booking test."
+    })
+    assert book_res.status_code == 200
+    booking = book_res.json()["booking"]
+    mediation_id = booking["mediation_id"]
+    assert booking["status"] == "SCHEDULED"
+    assert booking["venue"] == "UC Main Guidance Office - Room 204"
+    assert booking["countdown_label"]
+
+    # Verify slot is now occupied
+    cal_after = client.get(
+        f"/api/v1/bookings/calendar?year={target_date.year}&month={target_date.month}&date={target_date_str}",
+        headers=k12_headers,
+    ).json()
+    slot_14_after = next(s for s in cal_after["slots"] if s["time_24"] == "14:00")
+    assert slot_14_after["is_vacant"] is False
+    assert slot_14_after["booking"]["anonymous_token"] == "BSA-2026-R4M17"
+
+    # 3. Double-booking conflict guard -> HTTP 409 Conflict
+    conflict_res = client.post("/api/v1/bookings", headers=k12_headers, json={
+        "case_id": case1_id,
+        "conference_schedule": f"{target_date_str}T14:15:00",
+        "venue": "UC Main Guidance Office - Room 204",
+        "reminder_lead_hours": "24,2",
+    })
+    assert conflict_res.status_code == 409
+
+    # 4. Reschedule to 15:00 in CPC Conference Room
+    resched_res = client.put(f"/api/v1/bookings/{mediation_id}/reschedule", headers=k12_headers, json={
+        "conference_schedule": f"{target_date_str}T15:00:00",
+        "venue": "CPC Conference Room",
+        "reminder_lead_hours": "48,24,2",
+        "reason": "Moved to a quieter conference room."
+    })
+    assert resched_res.status_code == 200
+    assert resched_res.json()["booking"]["venue"] == "CPC Conference Room"
+
+    cal_resched = client.get(
+        f"/api/v1/bookings/calendar?year={target_date.year}&month={target_date.month}&date={target_date_str}",
+        headers=k12_headers,
+    ).json()
+    assert next(s for s in cal_resched["slots"] if s["time_24"] == "14:00")["is_vacant"] is True
+    assert next(s for s in cal_resched["slots"] if s["time_24"] == "15:00")["is_vacant"] is False
+
+    # 5. Send immediate reminder + verify Counselor & Student notifications
+    rem_res = client.post(
+        f"/api/v1/bookings/{mediation_id}/send-reminder",
+        headers=k12_headers,
+        json={"lead_time_label": "2 hours before"}
+    )
+    assert rem_res.status_code == 200
+    assert rem_res.json()["event_type"] == "REMINDER_HOURS"
+
+    c_notifs = client.get("/api/v1/bookings/notifications", headers=k12_headers)
+    assert c_notifs.status_code == 200
+    c_data = c_notifs.json()
+    assert c_data["unread_count"] > 0
+    event_types = {n["event_type"] for n in c_data["notifications"]}
+    assert "SCHEDULED" in event_types
+    assert "RESCHEDULED" in event_types
+    assert "REMINDER_HOURS" in event_types
+
+    first_nid = c_data["notifications"][0]["notification_id"]
+    mark_one = client.put(f"/api/v1/bookings/notifications/{first_nid}/read", headers=k12_headers)
+    assert mark_one.status_code == 200
+    mark_all = client.put("/api/v1/bookings/notifications/read-all", headers=k12_headers)
+    assert mark_all.status_code == 200
+
+    # Student public token tracker receives upcoming_conference & notifications
+    student_status = client.get("/api/v1/reports/status/BSA-2026-R4M17")
+    assert student_status.status_code == 200
+    s_data = student_status.json()
+    assert s_data["upcoming_conference"] is not None
+    assert s_data["upcoming_conference"]["venue"] == "CPC Conference Room"
+    assert s_data["upcoming_conference"]["status"] == "SCHEDULED"
+    assert len(s_data["notifications"]) > 0
+
+    # 6. Cancel conference & verify slot returns to vacant
+    cancel_res = client.post(
+        f"/api/v1/bookings/{mediation_id}/cancel",
+        headers=k12_headers,
+        json={"reason": "Student requested different date."}
+    )
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["booking"]["status"] == "CANCELLED"
+    assert cancel_res.json()["booking"]["cancellation_reason"] == "Student requested different date."
+
+    cal_cancel = client.get(
+        f"/api/v1/bookings/calendar?year={target_date.year}&month={target_date.month}&date={target_date_str}",
+        headers=k12_headers,
+    ).json()
+    assert next(s for s in cal_cancel["slots"] if s["time_24"] == "15:00")["is_vacant"] is True
+
+    # Restore Case 2 demo upcoming conference (~3 hours from now)
+    db = SessionLocal()
+    med = db.query(MediationSession).filter(MediationSession.mediation_id == mediation_id).first()
+    if med:
+        med.conference_schedule = to_naive_utc(datetime.now(timezone.utc) + timedelta(hours=3))
+        med.venue = "UC Main Guidance Office - Room 204"
+        med.reminder_lead_hours = "24,2"
+        med.status = "SCHEDULED"
+        med.cancellation_reason = None
+        db.commit()
+    db.close()
+
+
+def test_audio_video_upload_and_http_206_streaming():
+    import os
+    import wave
+    import struct
+    from app.database.connection import SessionLocal
+    from app.database.models import Evidence
+
+    # 1. Upload valid in-memory WAV audio clip
+    wav_buf = io.BytesIO()
+    with wave.open(wav_buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(8000)
+        wf.writeframes(struct.pack("<h", 0) * 4000)
+    wav_bytes = wav_buf.getvalue()
+
+    audio_res = client.post(
+        "/api/v1/evidence/upload",
+        files={"file": ("voice_threat.wav", wav_bytes, "audio/wav")},
+        data={"report_id": "0"},
+    )
+    assert audio_res.status_code == 200
+    a_data = audio_res.json()
+    assert a_data["media_kind"] == "audio"
+    assert a_data["sanitized_filename"].startswith("sanitized_audio_")
+    assert a_data["stream_url"] == f"/api/v1/evidence/stream/{a_data['sanitized_filename']}"
+    assert a_data["exif_stripped"] is True
+
+    # 2. Upload MP4 video clip
+    fake_mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + (b"\xAB" * 8192)
+    video_res = client.post(
+        "/api/v1/evidence/upload",
+        files={"file": ("hallway_clip.mp4", fake_mp4_bytes, "video/mp4")},
+        data={"report_id": "0"},
+    )
+    assert video_res.status_code == 200
+    v_data = video_res.json()
+    assert v_data["media_kind"] == "video"
+    assert v_data["sanitized_filename"].startswith("sanitized_video_")
+    assert v_data["stream_url"] == f"/api/v1/evidence/stream/{v_data['sanitized_filename']}"
+
+    # 3. HTTP 206 Partial Content byte-range streaming on video
+    stream_v = client.get(v_data["stream_url"], headers={"Range": "bytes=0-1023"})
+    assert stream_v.status_code == 206
+    assert stream_v.headers.get("accept-ranges") == "bytes"
+    assert stream_v.headers.get("content-range") == f"bytes 0-1023/{len(fake_mp4_bytes)}"
+    assert len(stream_v.content) == 1024
+    assert stream_v.headers.get("content-type", "").startswith("video/mp4")
+
+    # 4. HTTP 206 byte-range streaming on seeded WAV clip
+    stream_seed_wav = client.get(
+        "/api/v1/evidence/stream/evidence_gate_voicemail.wav",
+        headers={"Range": "bytes=0-511"},
+    )
+    assert stream_seed_wav.status_code == 206
+    assert len(stream_seed_wav.content) == 512
+    assert stream_seed_wav.headers.get("content-type", "").startswith("audio/wav")
+
+    # 5. Invalid range returns 416; path traversal rejected
+    bad_range = client.get(v_data["stream_url"], headers={"Range": "bytes=9999999-99999999"})
+    assert bad_range.status_code == 416
+
+    traversal = client.get("/api/v1/evidence/stream/..%2Fbravespace.db")
+    assert traversal.status_code in (400, 404)
+
+    # 6. AI triage handles audio/video evidence cleanly without PIL errors
+    triage_av = analyze_incident_report(
+        description="A senior threatened me by voicemail near the main gate.",
+        bullying_type="Verbal",
+        location="Off-Campus Gate",
+        frequency="Ongoing",
+        educational_level="College_OSA",
+        has_image_evidence=True,
+        image_paths=[a_data["file_path"], v_data["file_path"]],
+    )
+    assert "Streaming audio/video evidence attached and verified for counselor playback." in triage_av["image_analysis"]
+
+    # Clean up uploaded test files & DB rows
+    db = SessionLocal()
+    for ev_id in (a_data["evidence_id"], v_data["evidence_id"]):
+        ev = db.query(Evidence).filter(Evidence.evidence_id == ev_id).first()
+        if ev:
+            if ev.file_path and os.path.exists(ev.file_path):
+                os.remove(ev.file_path)
+            db.delete(ev)
+    db.commit()
+    db.close()
+
+
+def test_mediation_no_consensus_escalated_and_compliance_formatting():
+    from datetime import datetime, timedelta, timezone
+    from app.database.connection import SessionLocal
+    from app.database.models import IncidentReport, MediationSession
+
+    login_res = client.post("/api/v1/auth/login", json={
+        "email": "counselor.k12@bravespace.edu",
+        "password": "CounselorPass123!"
+    })
+    assert login_res.status_code == 200
+    headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    db = SessionLocal()
+    rep4 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-P2L88").first()
+    assert rep4 is not None and rep4.case_file is not None
+    case4_id = rep4.case_file.case_id
+    orig_status = rep4.case_file.case_status
+    orig_rep_status = rep4.status
+    med4 = db.query(MediationSession).filter(MediationSession.case_id == case4_id).order_by(MediationSession.created_at.desc()).first()
+    orig_outcome = med4.session_outcome if med4 else "CONSENSUS_REACHED"
+    orig_med_status = med4.status if med4 else "COMPLETED"
+    db.close()
+
+    future_iso = (datetime.now(timezone.utc) + timedelta(days=3)).replace(hour=11, minute=0, second=0, microsecond=0).isoformat()
+
+    # Save NO_CONSENSUS_ESCALATED with venue & reminders
+    med_res = client.post(
+        f"/api/v1/restorative/cases/{case4_id}/mediation",
+        headers=headers,
+        json={
+            "conference_schedule": future_iso,
+            "session_outcome": "NO_CONSENSUS_ESCALATED",
+            "facilitator_notes": "Parties could not reach mutual consensus; referred to Disciplinary Board.",
+            "status": "COMPLETED",
+            "venue": "CPC Conference Room",
+            "reminder_lead_hours": "48,24,2",
+        }
+    )
+    assert med_res.status_code == 200
+    assert med_res.json()["session_outcome"] == "NO_CONSENSUS_ESCALATED"
+    assert med_res.json()["venue"] == "CPC Conference Room"
+
+    # Compliance preview formats NO_CONSENSUS_ESCALATED clearly
+    prev_res = client.get(f"/api/v1/compliance/preview/{case4_id}", headers=headers)
+    assert prev_res.status_code == 200
+    assert prev_res.json()["session_outcome_label"] == "Mediation Unresolved — Escalated to Disciplinary Board"
+    assert prev_res.json()["session_outcome"] == "Mediation Unresolved — Escalated to Disciplinary Board"
+
+    # Legacy FAILED_ESCALATE is also accepted and normalized
+    legacy_res = client.post(
+        f"/api/v1/restorative/cases/{case4_id}/mediation",
+        headers=headers,
+        json={
+            "conference_schedule": future_iso,
+            "session_outcome": "FAILED_ESCALATE",
+            "facilitator_notes": "Legacy code normalization check.",
+            "status": "COMPLETED",
+        }
+    )
+    assert legacy_res.status_code == 200
+    assert legacy_res.json()["session_outcome"] == "NO_CONSENSUS_ESCALATED"
+
+    # Case details exposes venue, reminder_lead_hours, cancellation_reason
+    detail_res = client.get(f"/api/v1/cases/{case4_id}", headers=headers)
+    assert detail_res.status_code == 200
+    assert detail_res.json()["mediation"]["venue"] == "CPC Conference Room"
+    assert detail_res.json()["mediation"]["reminder_lead_hours"] == "48,24,2"
+
+    # Restore Case 4 original state
+    db = SessionLocal()
+    rep4 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-P2L88").first()
+    if rep4 and rep4.case_file:
+        rep4.case_file.case_status = orig_status
+        rep4.status = orig_rep_status
+        m = db.query(MediationSession).filter(MediationSession.case_id == case4_id).order_by(MediationSession.created_at.desc()).first()
+        if m:
+            m.session_outcome = orig_outcome
+            m.status = orig_med_status
+        db.commit()
+    db.close()
+
+
+def _build_valid_mp4_bytes(duration_sec: float = 4.0) -> bytes:
+    """Constructs a minimal valid ISO BMFF MP4 buffer with ftyp + moov/mvhd duration box (> 1 KB)."""
+    import struct
+
+    ftyp = struct.pack(">I4s4sI8s", 24, b"ftyp", b"mp42", 0, b"mp42isom")
+    # mvhd version 0: 4 bytes version/flags + 8 bytes times + 4 bytes timescale + 4 bytes duration + padding
+    timescale = 1000
+    duration = int(duration_sec * timescale)
+    mvhd_body = struct.pack(">IIIIII", 0, 0, 0, timescale, duration, 0x00010000) + (b"\x00" * 76)
+    mvhd = struct.pack(">I4s", 8 + len(mvhd_body), b"mvhd") + mvhd_body
+    moov = struct.pack(">I4s", 8 + len(mvhd), b"moov") + mvhd
+    mdat_payload = b"\xAB" * 2048
+    mdat = struct.pack(">I4s", 8 + len(mdat_payload), b"mdat") + mdat_payload
+    return ftyp + moov + mdat
+
+
+def _build_active_wav_bytes(duration_sec: float = 1.5, sample_rate: int = 8000) -> bytes:
+    """Constructs a valid 16-bit mono PCM WAV buffer with an active 440 Hz tone."""
+    import math
+    import struct
+    import wave
+
+    buf = io.BytesIO()
+    num_samples = int(duration_sec * sample_rate)
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        frames = bytearray()
+        for i in range(num_samples):
+            val = int(12000 * math.sin(2.0 * math.pi * 440.0 * (i / sample_rate)))
+            frames.extend(struct.pack("<h", val))
+        wf.writeframes(bytes(frames))
+    return buf.getvalue()
+
+
+def _build_patterned_image_bytes(size=(800, 600)) -> bytes:
+    """Constructs a realistic non-blank chat screenshot PNG with high pixel variance."""
+    from PIL import ImageDraw
+
+    img = Image.new("RGB", size, color=(24, 32, 54))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([(40, 40), (size[0] - 40, size[1] - 40)], outline=(72, 202, 228), width=4)
+    draw.rectangle([(80, 120), (540, 220)], fill=(239, 71, 111))
+    draw.rectangle([(220, 280), (720, 380)], fill=(245, 247, 250))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    img.close()
+    return buf.getvalue()
+
+
+def test_gemini_encode_media_part_image_video_audio(tmp_path):
+    import base64
+    from app.services.gemini_client import _encode_media_part
+
+    img_path = tmp_path / "chat_capture.png"
+    img_path.write_bytes(_build_patterned_image_bytes())
+
+    vid_path = tmp_path / "hallway_incident.mp4"
+    vid_path.write_bytes(_build_valid_mp4_bytes(4.2))
+
+    aud_path = tmp_path / "gate_threat.wav"
+    aud_path.write_bytes(_build_active_wav_bytes(1.5))
+
+    img_part = _encode_media_part(str(img_path))
+    assert img_part is not None
+    assert img_part["inlineData"]["mimeType"] == "image/jpeg"
+    assert len(base64.b64decode(img_part["inlineData"]["data"])) > 100
+
+    vid_part = _encode_media_part(str(vid_path))
+    assert vid_part is not None
+    assert vid_part["inlineData"]["mimeType"] == "video/mp4"
+    assert base64.b64decode(vid_part["inlineData"]["data"])[4:8] == b"ftyp"
+
+    aud_part = _encode_media_part(str(aud_path))
+    assert aud_part is not None
+    assert aud_part["inlineData"]["mimeType"] == "audio/wav"
+    assert base64.b64decode(aud_part["inlineData"]["data"])[:4] == b"RIFF"
+
+
+def test_multimodal_triage_valid_image_video_audio_boosts_scores(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    img_path = tmp_path / "screenshot.png"
+    img_path.write_bytes(_build_patterned_image_bytes())
+
+    vid_path = tmp_path / "shoving_clip.mp4"
+    vid_path.write_bytes(_build_valid_mp4_bytes(4.2))
+
+    aud_path = tmp_path / "voice_threat.wav"
+    aud_path.write_bytes(_build_active_wav_bytes(2.0))
+
+    base_desc = "Classmates shoved me in the hallway and sent threatening messages on Messenger."
+    without_media = analyze_incident_report(
+        description=base_desc,
+        bullying_type="Physical",
+        location="Hallway",
+        frequency="A few times",
+        educational_level="K12_BasicEd",
+        has_image_evidence=False,
+    )
+    with_media = analyze_incident_report(
+        description=base_desc,
+        bullying_type="Physical",
+        location="Hallway",
+        frequency="A few times",
+        educational_level="K12_BasicEd",
+        has_image_evidence=True,
+        media_paths=[str(img_path), str(vid_path), str(aud_path)],
+    )
+
+    assert with_media["threat_score"] > without_media["threat_score"]
+    assert with_media["credibility_score"] >= 90
+    assert with_media["credibility_score"] >= without_media["credibility_score"]
+    assert with_media["image_authenticity"] == "AUTHENTIC_CAPTURE"
+    assert with_media["authenticity_assessment"] == "High Reliability"
+    assert with_media["media_analyzed"] == {"image": 1, "video": 1, "audio": 1, "total": 3}
+
+    analysis_lower = with_media["image_analysis"].lower()
+    assert "image" in analysis_lower
+    assert "mp4" in analysis_lower or "video" in analysis_lower
+    assert "wav" in analysis_lower or "audio" in analysis_lower
+
+
+def test_multimodal_triage_corrupt_video_and_blank_image_auto_quarantines(tmp_path, monkeypatch):
+    import os
+    from app.database.connection import SessionLocal
+    from app.database.models import User, IncidentReport, Evidence
+
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    # 1. Corrupted / spoofed MP4 (invalid magic bytes)
+    corrupt_mp4 = tmp_path / "spoofed_clip.mp4"
+    corrupt_mp4.write_bytes(b"NOT_A_REAL_VIDEO_CONTAINER" * 30)
+
+    corrupt_res = analyze_incident_report(
+        description="Someone pushed me in the 2nd floor hallway during recess yesterday.",
+        bullying_type="Physical",
+        location="Hallway",
+        frequency="Once",
+        educational_level="K12_BasicEd",
+        has_image_evidence=True,
+        media_paths=[str(corrupt_mp4)],
+    )
+    assert corrupt_res["credibility_score"] <= 25
+    assert corrupt_res["authenticity_assessment"] == "Suspected False / Malicious"
+    assert corrupt_res["image_authenticity"] == "UNRELATED_OR_STAGED_MEDIA"
+
+    # 2. Blank flat single-color image
+    blank_img_path = tmp_path / "blank_screen.png"
+    blank_img = Image.new("RGB", (800, 600), color=(128, 128, 128))
+    blank_img.save(str(blank_img_path), format="PNG")
+    blank_img.close()
+
+    blank_res = analyze_incident_report(
+        description="Someone mocked me in the cafeteria during lunch period.",
+        bullying_type="Verbal",
+        location="Cafeteria",
+        frequency="Once",
+        educational_level="K12_BasicEd",
+        has_image_evidence=True,
+        media_paths=[str(blank_img_path)],
+    )
+    assert blank_res["credibility_score"] <= 25
+    assert blank_res["authenticity_assessment"] == "Suspected False / Malicious"
+    assert blank_res["image_authenticity"] == "UNRELATED_OR_STAGED_MEDIA"
+
+    # 3. Submitting corrupted MP4 via POST /api/v1/reports auto-quarantines the case
+    db = SessionLocal()
+    student = db.query(User).filter(User.student_id_number == "23804800").first()
+    if student:
+        for rep in db.query(IncidentReport).filter(IncidentReport.student_user_id == student.user_id).all():
+            db.delete(rep)
+        db.commit()
+    db.close()
+
+    login_res = client.post("/api/v1/auth/student-login", json={
+        "student_id_number": "23804800",
+        "password": "StudentPass123!"
+    })
+    assert login_res.status_code == 200
+    student_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    upload_res = client.post(
+        "/api/v1/evidence/upload",
+        files={"file": ("spoofed_clip.mp4", b"NOT_A_REAL_VIDEO_CONTAINER" * 30, "video/mp4")},
+        data={"report_id": "0"},
+    )
+    assert upload_res.status_code == 200
+    ev_id = upload_res.json()["evidence_id"]
+    uploaded_path = upload_res.json()["file_path"]
+
+    submit_res = client.post(
+        "/api/v1/reports",
+        headers=student_headers,
+        json={
+            "school_id": 1,
+            "title": "Hallway video report",
+            "description": "Someone pushed me near the stairs after class today.",
+            "bullying_type": "Physical",
+            "location": "Hallway",
+            "frequency": "Once",
+            "educational_level": "K12_BasicEd",
+            "evidence_ids": [ev_id],
+        },
+    )
+    assert submit_res.status_code == 200
+    s_data = submit_res.json()
+    assert s_data["credibility_score"] <= 25
+    assert s_data["authenticity_assessment"] == "Suspected False / Malicious"
+
+    db = SessionLocal()
+    created_rep = db.query(IncidentReport).filter(IncidentReport.report_id == s_data["report_id"]).first()
+    assert created_rep is not None and created_rep.case_file is not None
+    assert created_rep.case_file.case_status == "QUARANTINED"
+    # Clean up test report and uploaded evidence file
+    db.delete(created_rep)
+    ev = db.query(Evidence).filter(Evidence.evidence_id == ev_id).first()
+    if ev:
+        db.delete(ev)
+    db.commit()
+    db.close()
+    if uploaded_path and os.path.exists(uploaded_path):
+        os.remove(uploaded_path)
+
+
+def test_reanalyze_triage_case3_voicemail_wav(monkeypatch):
+    from app.database.connection import SessionLocal
+    from app.database.models import IncidentReport
+
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    osa_login = client.post("/api/v1/auth/login", json={
+        "email": "counselor.osa@bravespace.edu",
+        "password": "CounselorPass123!"
+    })
+    assert osa_login.status_code == 200
+    osa_headers = {"Authorization": f"Bearer {osa_login.json()['access_token']}"}
+
+    db = SessionLocal()
+    rep3 = db.query(IncidentReport).filter(IncidentReport.anonymous_token == "BSA-2026-C9V33").first()
+    assert rep3 is not None
+    report_id = rep3.report_id
+    orig_triage = {
+        "severity_level": rep3.ai_triage.severity_level,
+        "threat_score": rep3.ai_triage.threat_score,
+        "credibility_score": rep3.ai_triage.credibility_score,
+        "authenticity_assessment": rep3.ai_triage.authenticity_assessment,
+        "image_authenticity": rep3.ai_triage.image_authenticity,
+        "web_forensics_notes": rep3.ai_triage.web_forensics_notes,
+        "sentiment_score": rep3.ai_triage.sentiment_score,
+        "text_analysis": rep3.ai_triage.text_analysis,
+        "image_analysis": rep3.ai_triage.image_analysis,
+        "categorization": rep3.ai_triage.categorization,
+        "confidence_score": rep3.ai_triage.confidence_score,
+        "routed_department": rep3.ai_triage.routed_department,
+        "reasoning": rep3.ai_triage.reasoning,
+        "recommended_actions": rep3.ai_triage.recommended_actions,
+    } if rep3.ai_triage else None
+    db.close()
+
+    res = client.post(f"/api/v1/triage/re-analyze/{report_id}", headers=osa_headers)
+    assert res.status_code == 200
+    body = res.json()
+
+    assert body["threat_score"] >= 80
+    assert body["credibility_score"] >= 85
+    assert body["image_authenticity"] == "AUTHENTIC_CAPTURE"
+    assert "image_analysis" in body and "wav" in body["image_analysis"].lower()
+    assert "web_forensics_notes" in body and "wav" in body["web_forensics_notes"].lower()
+    assert "text_analysis" in body and len(body["text_analysis"]) > 10
+    assert "recommended_actions" in body and len(body["recommended_actions"]) > 10
+    assert body["media_analyzed"]["audio"] >= 1
+
+    # Restore original seeded Case 3 triage values so DB stays in clean demo state
+    if orig_triage:
+        db = SessionLocal()
+        rep3 = db.query(IncidentReport).filter(IncidentReport.report_id == report_id).first()
+        if rep3 and rep3.ai_triage:
+            for k, v in orig_triage.items():
+                setattr(rep3.ai_triage, k, v)
+            db.commit()
+        db.close()

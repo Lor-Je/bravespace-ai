@@ -166,6 +166,9 @@ class PublicReportStatusOut(BaseModel):
     staff_commitment_notes: Optional[str] = None
     csu_dispatched: bool = False
     csu_dispatch_notes: Optional[str] = None
+    # Conference booking & reminder alerts for Student Token Tracker
+    upcoming_conference: Optional[dict] = None
+    notifications: List[dict] = []
 
 class VoluntaryDisclosureRequest(BaseModel):
     revealed_name: str
@@ -217,6 +220,8 @@ class EvidenceOut(BaseModel):
     exif_stripped: bool
     metadata_summary: Optional[str]
     uploaded_at: datetime
+    media_kind: Optional[str] = None
+    stream_url: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -263,6 +268,9 @@ class CaseDetailOut(BaseModel):
     # Civil Security Unit (CSU) Physical Escort
     csu_dispatched: bool = False
     csu_dispatch_notes: Optional[str] = None
+    # Conference booking & reminder alerts for Student Token Tracker
+    upcoming_conference: Optional[dict] = None
+    notifications: List[dict] = []
     csu_dispatched_at: Optional[datetime] = None
 
     class Config:
@@ -290,11 +298,58 @@ class PreConferenceAssessmentRequest(BaseModel):
 
 class MediationSessionCreate(BaseModel):
     conference_schedule: datetime
-    session_outcome: str = "PENDING"  # PENDING, CONSENSUS_REACHED, PARTIAL_AGREEMENT, REFERRED_TO_DISCIPLINARY
+    session_outcome: str = "PENDING"  # PENDING, CONSENSUS_REACHED, INCOMPLETE_ADJOURNED, NO_CONSENSUS_ESCALATED
     facilitator_notes: Optional[str] = None
     agreement_terms: Optional[str] = None
     follow_up_date: Optional[datetime] = None
     status: str = "SCHEDULED"
+    venue: Optional[str] = None
+    reminder_lead_hours: Optional[str] = None
+
+
+# --- Conference Booking & Reminder Schemas ---
+class BookingCreateRequest(BaseModel):
+    case_id: int
+    conference_schedule: datetime
+    venue: str = "UC Main Guidance Office - Room 204"
+    reminder_lead_hours: str = "24,2"
+    notes: Optional[str] = ""
+
+
+class BookingRescheduleRequest(BaseModel):
+    conference_schedule: datetime
+    venue: Optional[str] = None
+    reminder_lead_hours: Optional[str] = None
+    reason: Optional[str] = None
+
+
+class BookingCancelRequest(BaseModel):
+    reason: Optional[str] = None
+
+
+class BookingReminderRequest(BaseModel):
+    lead_time_label: Optional[str] = None
+
+
+class ConferenceNotificationOut(BaseModel):
+    notification_id: int
+    recipient_role: str
+    user_id: Optional[int] = None
+    case_id: int
+    report_id: int
+    anonymous_token: str
+    mediation_id: Optional[int] = None
+    event_type: str
+    title: str
+    message: str
+    conference_schedule: Optional[datetime] = None
+    venue: Optional[str] = None
+    lead_time_label: Optional[str] = None
+    is_read: bool = False
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
 
 class BehavioralAgreementCreate(BaseModel):
     title: str = "Restorative Repair & Behavioral Agreement"

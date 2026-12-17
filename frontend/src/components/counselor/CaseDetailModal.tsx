@@ -14,7 +14,8 @@ import {
   Calendar, CheckCircle2, ChevronRight, FileText, Lock, HeartHandshake,
   Bot, ArrowRightLeft, Info, Scale, Gavel, BookOpen, CheckSquare,
   ZoomIn, Image as ImageIcon, Download, Check, ShieldAlert, Radio,
-  User, Phone, MapPin, ChevronDown, ChevronUp, ExternalLink, Shield, Search
+  User, Phone, MapPin, ChevronDown, ChevronUp, ExternalLink, Shield, Search,
+  Video, Volume2
 } from 'lucide-react';
 import { FormattedChatMessage } from '../common/FormattedChatMessage';
 
@@ -71,6 +72,57 @@ const cleanAiReasoning = (raw?: string) => {
   return raw.replace(/^\[.*?\]\s*/, '').trim();
 };
 
+type EvidenceMediaKind = 'image' | 'video' | 'audio';
+
+const detectEvidenceMediaKind = (ev: {
+  media_kind?: string;
+  file_type?: string;
+  file_name?: string;
+  file_path?: string;
+}): EvidenceMediaKind => {
+  if (ev.media_kind === 'video' || ev.media_kind === 'audio' || ev.media_kind === 'image') {
+    return ev.media_kind;
+  }
+  const mime = (ev.file_type || '').toLowerCase();
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
+  if (mime.startsWith('image/')) return 'image';
+  const name = (ev.file_name || ev.file_path || '').toLowerCase();
+  if (/\.(mp4|webm|mov|m4v)$/i.test(name)) return 'video';
+  if (/\.(mp3|wav|ogg|m4a|aac)$/i.test(name)) return 'audio';
+  return 'image';
+};
+
+const getCleanEvidenceName = (ev: { file_name?: string; file_path?: string }): string =>
+  ev.file_name || (ev.file_path ? ev.file_path.split(/[/\\]/).pop() || 'evidence' : 'evidence');
+
+const formatEvidenceSize = (kb?: number): string => {
+  if (!kb || kb <= 0) return '< 1 KB';
+  if (kb >= 1024) return `${(kb / 1024).toFixed(1)} MB`;
+  return `${kb} KB`;
+};
+
+const formatSessionOutcome = (outcome?: string): string => {
+  if (!outcome) return 'Pending';
+  switch (outcome) {
+    case 'NO_CONSENSUS_ESCALATED':
+    case 'FAILED_ESCALATE':
+      return 'Mediation Unresolved — Escalated to Disciplinary Board';
+    case 'CONSENSUS_REACHED':
+      return 'Consensus Reached';
+    case 'INCOMPLETE_ADJOURNED':
+      return 'Adjourned • Follow-Up';
+    case 'PARTIAL_AGREEMENT':
+      return 'Partial Agreement';
+    case 'REFERRED_TO_DISCIPLINARY':
+      return 'Referred to Disciplinary Board';
+    case 'PENDING':
+      return 'Pending';
+    default:
+      return outcome.replace(/_/g, ' ');
+  }
+};
+
 export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   caseId,
   isOpen,
@@ -90,6 +142,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const [sendingMsg, setSendingMsg] = useState(false);
   const [togglingAi, setTogglingAi] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [rerunningTriage, setRerunningTriage] = useState(false);
+  const [triageRefreshedAt, setTriageRefreshedAt] = useState<string | null>(null);
   const [closureSummary, setClosureSummary] = useState('');
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [casePdfUrl, setCasePdfUrl] = useState<string | null>(null);
@@ -171,6 +225,23 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
       alert(err.message || 'Failed to toggle AI chat control.');
     } finally {
       setTogglingAi(false);
+    }
+  };
+
+  const handleRerunTriage = async () => {
+    if (!caseData) return;
+    setRerunningTriage(true);
+    try {
+      await api.rerunTriage(caseData.report_id);
+      const refreshed = await api.getCaseDetails(caseId);
+      setCaseData(refreshed);
+      setTriageRefreshedAt(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+    } catch (err: any) {
+      alert(err.message || 'Failed to re-run multimodal AI analysis.');
+    } finally {
+      setRerunningTriage(false);
     }
   };
 
@@ -313,7 +384,17 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const displayTitle = caseData?.title
     ? (caseData.title.charAt(0).toUpperCase() + caseData.title.slice(1))
     : `${caseData?.bullying_type || 'Confidential'} Bullying Incident`;
-  const threatValue = (caseData?.threat_score ?? caseData?.triage?.threat_score) ?? 0;
+  const threatValue = caseData?.triage?.threat_score ?? caseData?.threat_score ?? 0;
+  const severityValue = caseData?.triage?.severity_level || caseData?.severity_level || 'Moderate';
+  const allEvidences = caseData?.evidences || [];
+  const imageEvidences = allEvidences.filter((ev) => detectEvidenceMediaKind(ev) === 'image');
+  const videoEvidences = allEvidences.filter((ev) => detectEvidenceMediaKind(ev) === 'video');
+  const audioEvidences = allEvidences.filter((ev) => detectEvidenceMediaKind(ev) === 'audio');
+  const mediaAuthenticity = caseData?.triage?.image_authenticity;
+  const isUnrelatedOrStaged = mediaAuthenticity === 'UNRELATED_OR_STAGED_MEDIA';
+  const isSuspectedStock = mediaAuthenticity === 'SUSPECTED_INTERNET_STOCK';
+  const isFakedChat = mediaAuthenticity === 'FAKED_CHAT_GENERATOR';
+  const isMediaFlagged = isUnrelatedOrStaged || isSuspectedStock || isFakedChat;
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-5 bg-slate-950/60 backdrop-blur-lg animate-backdrop overflow-y-auto">
@@ -359,7 +440,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             {caseData && (
               <SeverityBadge
-                severity={caseData.severity_level}
+                severity={severityValue}
                 threatScore={threatValue}
                 size="sm"
               />
@@ -575,33 +656,76 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         }`}>
                           Credibility: {caseData.triage?.credibility_score ?? 85}%
                         </span>
+                        {isUnrelatedOrStaged && (
+                          <span className="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-400/50 text-rose-700 dark:text-rose-300 font-bold">
+                            ⚠ Unrelated / Staged Media
+                          </span>
+                        )}
                       </div>
                     </div>
                   )}
 
-                  {/* Visual Forensics Alert Banner if Stock/Faked Evidence Suspected */}
-                  {caseData.triage && (caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' || caseData.triage.image_authenticity === 'FAKED_CHAT_GENERATOR') && (
-                    <div className="p-4 rounded-2xl liquid-glass border-amber-400/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 dark:text-amber-200 animate-fade-in">
+                  {/* Multimodal Forensics Alert Banner if Stock, Faked, or Unrelated/Staged Media Suspected */}
+                  {caseData.triage && isMediaFlagged && (
+                    <div
+                      className={`p-4 rounded-2xl liquid-glass text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in ${
+                        isUnrelatedOrStaged
+                          ? 'border-rose-400/65 dark:border-rose-500/55 text-rose-900 dark:text-rose-200'
+                          : 'border-amber-400/60 text-amber-900 dark:text-amber-200'
+                      }`}
+                    >
                       <div className="flex items-start gap-2.5">
-                        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                        <div>
-                          <span className="font-bold text-xs sm:text-sm block">
-                            Suspected {caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' ? 'Internet / Stock Photo' : 'Spoofed Chat Generator'}
-                          </span>
-                          <p className="text-[11px] opacity-90 mt-0.5">
-                            Verify image origin with Google Lens before taking action.
+                        <AlertTriangle
+                          className={`w-5 h-5 shrink-0 mt-0.5 ${
+                            isUnrelatedOrStaged
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        />
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-xs sm:text-sm">
+                              {isUnrelatedOrStaged
+                                ? 'Unrelated / Staged Media Flagged'
+                                : isSuspectedStock
+                                ? 'Suspected Internet / Stock Photo'
+                                : 'Suspected Spoofed Chat Generator'}
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                                isUnrelatedOrStaged
+                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/45'
+                                  : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400/45'
+                              }`}
+                            >
+                              {isUnrelatedOrStaged
+                                ? 'Unrelated / Staged Media'
+                                : isSuspectedStock
+                                ? 'Suspected Stock Photo'
+                                : 'Fake Chat Artifacts'}
+                            </span>
+                          </div>
+                          <p className="text-[11px] opacity-90 leading-relaxed">
+                            {caseData.triage.web_forensics_notes ||
+                              (isUnrelatedOrStaged
+                                ? 'Multimodal AI detected attached media that appears unrelated, blank, corrupted, or staged relative to the written report. Review media evidence before escalating.'
+                                : 'Verify image origin with Google Lens before taking action.')}
                           </p>
                         </div>
                       </div>
-                      {caseData.evidences && caseData.evidences.length > 0 && (
+                      {imageEvidences.length > 0 && (
                         <button
                           type="button"
                           onClick={() => {
-                            const firstEv = caseData.evidences[0];
-                            const cleanName = firstEv.file_name || (firstEv.file_path ? firstEv.file_path.split(/[/\\]/).pop() : 'evidence.jpg');
+                            const firstImg = imageEvidences[0];
+                            const cleanName = getCleanEvidenceName(firstImg);
                             handleReverseImageSearch(`/uploads/${cleanName}`);
                           }}
-                          className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shrink-0 btn-tactile flex items-center gap-1.5 shadow-sm whitespace-nowrap self-start sm:self-center"
+                          className={`px-3.5 py-1.5 rounded-xl text-white font-bold text-xs shrink-0 btn-tactile flex items-center gap-1.5 shadow-sm whitespace-nowrap self-start sm:self-center ${
+                            isUnrelatedOrStaged
+                              ? 'bg-rose-600 hover:bg-rose-500'
+                              : 'bg-amber-600 hover:bg-amber-500'
+                          }`}
                         >
                           <Search className="w-3.5 h-3.5" /> Google Lens
                         </button>
@@ -640,51 +764,161 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                       "{caseData.description}"
                     </div>
 
-                    {/* Attached Evidence Preview if available */}
-                    {caseData.evidences && caseData.evidences.length > 0 && (
-                      <div className="pt-2">
-                        <div className="flex items-center justify-between mb-2">
+                    {/* Attached Evidence Preview (Images, Streaming Video & Audio) */}
+                    {allEvidences.length > 0 && (
+                      <div className="pt-2 space-y-3">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                            <ImageIcon className="w-3.5 h-3.5 text-sky-500" /> Attached Evidence ({caseData.evidences.length})
+                            <ImageIcon className="w-3.5 h-3.5 text-sky-500" /> Attached Evidence ({allEvidences.length})
                           </span>
                           <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
-                            ✓ EXIF Purged
+                            {imageEvidences.length > 0 && (videoEvidences.length > 0 || audioEvidences.length > 0)
+                              ? '✓ EXIF Purged • Streaming Protected'
+                              : imageEvidences.length > 0
+                              ? '✓ EXIF Purged'
+                              : '✓ Streaming Privacy Protected'}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3 overflow-x-auto pb-1">
-                          {caseData.evidences.map((ev) => {
-                            const cleanName = ev.file_name || (ev.file_path ? ev.file_path.split(/[/\\]/).pop() : 'evidence.jpg');
-                            const imgUrl = `/uploads/${cleanName}`;
-                            return (
-                              <div key={ev.evidence_id} className="flex flex-col gap-1.5 shrink-0">
-                                <div
-                                  onClick={() => setPreviewImage(imgUrl)}
-                                  className="relative group w-24 h-24 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 shrink-0 cursor-pointer hover:border-sky-400 transition-all shadow-sm"
-                                >
-                                  <img
-                                    src={imgUrl}
-                                    alt={ev.file_name}
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                                    onError={(e) => {
-                                      (e.target as HTMLElement).style.display = 'none';
-                                    }}
-                                  />
-                                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                                    <ZoomIn className="w-4 h-4" />
+
+                        {/* Image Evidence Thumbnails + Lightbox + Google Lens */}
+                        {imageEvidences.length > 0 && (
+                          <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                            {imageEvidences.map((ev) => {
+                              const cleanName = getCleanEvidenceName(ev);
+                              const imgUrl = `/uploads/${cleanName}`;
+                              return (
+                                <div key={ev.evidence_id} className="flex flex-col gap-1.5 shrink-0">
+                                  <div
+                                    onClick={() => setPreviewImage(imgUrl)}
+                                    className="relative group w-24 h-24 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 shrink-0 cursor-pointer hover:border-sky-400 transition-all shadow-sm"
+                                  >
+                                    <img
+                                      src={imgUrl}
+                                      alt={cleanName}
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                      onError={(e) => {
+                                        (e.target as HTMLElement).style.display = 'none';
+                                      }}
+                                    />
+                                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                      <ZoomIn className="w-4 h-4" />
+                                    </div>
                                   </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReverseImageSearch(imgUrl)}
+                                    className="px-2 py-1 rounded-md bg-slate-100 hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 flex items-center justify-center gap-1 transition-colors"
+                                    title="Reverse image search on Google Lens"
+                                  >
+                                    <Search className="w-2.5 h-2.5" /> Reverse Lens
+                                  </button>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleReverseImageSearch(imgUrl)}
-                                  className="px-2 py-1 rounded-md bg-slate-100 hover:bg-sky-50 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 flex items-center justify-center gap-1 transition-colors"
-                                  title="Reverse image search on Google Lens"
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Streaming Video Evidence Players */}
+                        {videoEvidences.length > 0 && (
+                          <div className="space-y-2.5">
+                            {videoEvidences.map((ev) => {
+                              const cleanName = getCleanEvidenceName(ev);
+                              const streamUrl = ev.stream_url || `/api/v1/evidence/stream/${encodeURIComponent(cleanName)}`;
+                              return (
+                                <div
+                                  key={ev.evidence_id}
+                                  className="p-3.5 rounded-2xl liquid-glass border-indigo-400/40 space-y-2.5"
                                 >
-                                  <Search className="w-2.5 h-2.5" /> Reverse Lens
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                                        <Video className="w-4 h-4" />
+                                      </span>
+                                      <div className="min-w-0">
+                                        <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
+                                          {cleanName}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                          {formatEvidenceSize(ev.file_size_kb)}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40">
+                                        Streaming Video Evidence
+                                      </span>
+                                      <a
+                                        href={streamUrl}
+                                        download={cleanName}
+                                        className="p-1.5 rounded-lg neu-pill text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
+                                        title="Download video evidence"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                      </a>
+                                    </div>
+                                  </div>
+                                  <video
+                                    controls
+                                    preload="metadata"
+                                    className="w-full max-h-72 rounded-xl bg-slate-950"
+                                    src={streamUrl}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Streaming Audio Evidence Players */}
+                        {audioEvidences.length > 0 && (
+                          <div className="space-y-2.5">
+                            {audioEvidences.map((ev) => {
+                              const cleanName = getCleanEvidenceName(ev);
+                              const streamUrl = ev.stream_url || `/api/v1/evidence/stream/${encodeURIComponent(cleanName)}`;
+                              return (
+                                <div
+                                  key={ev.evidence_id}
+                                  className="p-3.5 rounded-2xl liquid-glass border-emerald-400/40 space-y-2.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span className="w-8 h-8 rounded-xl neu-pill flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                                        <Volume2 className="w-4 h-4" />
+                                      </span>
+                                      <div className="min-w-0">
+                                        <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
+                                          {cleanName}
+                                        </span>
+                                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                          {formatEvidenceSize(ev.file_size_kb)}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40">
+                                        Audio Evidence • Streaming
+                                      </span>
+                                      <a
+                                        href={streamUrl}
+                                        download={cleanName}
+                                        className="p-1.5 rounded-lg neu-pill text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
+                                        title="Download audio evidence"
+                                      >
+                                        <Download className="w-3.5 h-3.5" />
+                                      </a>
+                                    </div>
+                                  </div>
+                                  <audio
+                                    controls
+                                    preload="metadata"
+                                    className="w-full"
+                                    src={streamUrl}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -695,6 +929,37 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
               {/* TAB 2: BRIEF, SCANNABLE AI & LEGAL SUMMARY (Liquid Glass + Neumorphism) */}
               {activeTab === 'analysis' && (
                 <div className="space-y-4 animate-tab-fade">
+                  {/* AI Summary Header with Live Multimodal Re-Analysis Action */}
+                  <div className="p-4 rounded-3xl liquid-glass flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="font-extrabold text-sm text-slate-900 dark:text-white leading-tight">
+                          Multimodal AI Triage &amp; Legal Summary
+                        </h4>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 block truncate">
+                          {triageRefreshedAt
+                            ? `Updated at ${triageRefreshedAt} • Threat Index & Credibility refreshed`
+                            : allEvidences.length > 0
+                            ? `Inspecting written narrative + ${allEvidences.length} attached media file${allEvidences.length === 1 ? '' : 's'}`
+                            : 'Inspecting written narrative • Text-only intake'}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={rerunningTriage}
+                      onClick={handleRerunTriage}
+                      className="px-3.5 py-2 rounded-xl neu-pill text-xs font-bold text-sky-700 dark:text-sky-300 hover:text-sky-600 dark:hover:text-sky-200 flex items-center gap-1.5 shrink-0 btn-tactile self-start sm:self-center disabled:opacity-60"
+                      title="Re-run Multimodal AI analysis on text, images, video, and audio evidence"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${rerunningTriage ? 'animate-spin' : ''}`} />
+                      <span>{rerunningTriage ? 'Re-Analyzing...' : 'Re-Analyze Text & Media'}</span>
+                    </button>
+                  </div>
+
                   {caseData.triage && (() => {
                     const legal = getLegalDetails(caseData.triage.categorization);
                     const cred = caseData.triage.credibility_score ?? 85;
@@ -704,6 +969,11 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         : caseData.triage.sentiment_score <= -0.2
                         ? 'Moderate Distress'
                         : 'Neutral Tone';
+                    const inspectedModalities = [
+                      imageEvidences.length > 0 ? `${imageEvidences.length} image${imageEvidences.length > 1 ? 's' : ''}` : null,
+                      videoEvidences.length > 0 ? `${videoEvidences.length} video${videoEvidences.length > 1 ? 's' : ''}` : null,
+                      audioEvidences.length > 0 ? `${audioEvidences.length} audio clip${audioEvidences.length > 1 ? 's' : ''}` : null,
+                    ].filter(Boolean);
                     return (
                       <div className="space-y-4">
                         {/* 1. Three Visual Neumorphic Score Cards */}
@@ -770,20 +1040,34 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Low Credibility Quick Dismiss Strip */}
-                        {cred < 50 && (
-                          <div className="p-4 rounded-2xl liquid-glass border-rose-400/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5 text-rose-800 dark:text-rose-200">
-                              <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0" />
-                              <span>
-                                <strong>Low Credibility Flag:</strong> Likely prank, sparse, or unverified text. Review or dismiss safely.
-                              </span>
+                        {/* Unrelated / Staged Media OR Low Credibility Quick Dismiss Strip */}
+                        {(isUnrelatedOrStaged || cred < 50) && (
+                          <div className="p-4 rounded-2xl liquid-glass border-rose-400/65 dark:border-rose-500/55 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-start gap-2.5 text-rose-900 dark:text-rose-200">
+                              <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <strong>
+                                    {isUnrelatedOrStaged ? 'Unrelated / Staged Media Flag:' : 'Low Credibility Flag:'}
+                                  </strong>
+                                  {isUnrelatedOrStaged && (
+                                    <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/45">
+                                      Unrelated / Staged Media
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="block text-[11px] opacity-90">
+                                  {isUnrelatedOrStaged
+                                    ? 'Attached image, video, or audio appears unrelated, corrupted, or staged against the report narrative. Verify carefully or dismiss safely.'
+                                    : 'Likely prank, sparse, or unverified submission. Review or dismiss safely.'}
+                                </span>
+                              </div>
                             </div>
                             {caseData.case_status !== 'DISMISSED' && (
                               <button
                                 type="button"
                                 onClick={() => setShowDismissModal(true)}
-                                className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 btn-tactile"
+                                className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 btn-tactile self-start sm:self-center"
                               >
                                 Dismiss Case
                               </button>
@@ -791,7 +1075,169 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           </div>
                         )}
 
-                        {/* 2. Brief Legal & Policy Match (No Dense Walls of Text) */}
+                        {/* 2. Multimodal Media Analysis (Image, Video & Audio) & Forensics Card */}
+                        <div
+                          className={`p-5 rounded-3xl liquid-glass space-y-3.5 ${
+                            isUnrelatedOrStaged
+                              ? 'border-rose-400/60 dark:border-rose-500/50'
+                              : isSuspectedStock || isFakedChat
+                              ? 'border-amber-400/55 dark:border-amber-500/45'
+                              : 'border-sky-400/40 dark:border-sky-500/35'
+                          }`}
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                              <Eye className="w-4 h-4 text-sky-500 shrink-0" />
+                              Multimodal Media Analysis (Image, Video &amp; Audio)
+                            </span>
+                            {mediaAuthenticity === 'AUTHENTIC_CAPTURE' ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/45 self-start sm:self-center">
+                                ✓ Authentic Capture
+                              </span>
+                            ) : isUnrelatedOrStaged ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/50 self-start sm:self-center">
+                                ⚠ Unrelated / Staged Media
+                              </span>
+                            ) : isSuspectedStock ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/45 self-start sm:self-center">
+                                ⚠ Suspected Stock Photo
+                              </span>
+                            ) : isFakedChat ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/45 self-start sm:self-center">
+                                ⚠ Fake Chat Artifacts
+                              </span>
+                            ) : allEvidences.length > 0 ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/45 self-start sm:self-center">
+                                ✓ Media Evidence Attached
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full neu-pill text-slate-500 dark:text-slate-400 self-start sm:self-center">
+                                No Media Attached
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Dynamic Inspected Media-Type Badges */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            {imageEvidences.length > 0 && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full neu-pill text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                                <ImageIcon className="w-3.5 h-3.5 text-sky-500" />
+                                Image Vision OCR{imageEvidences.length > 1 ? ` (${imageEvidences.length})` : ''}
+                              </span>
+                            )}
+                            {videoEvidences.length > 0 && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full neu-pill text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                                <Video className="w-3.5 h-3.5 text-indigo-500" />
+                                Video Motion &amp; Speech AI{videoEvidences.length > 1 ? ` (${videoEvidences.length})` : ''}
+                              </span>
+                            )}
+                            {audioEvidences.length > 0 && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full neu-pill text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                <Volume2 className="w-3.5 h-3.5 text-emerald-500" />
+                                Audio Speech Analysis{audioEvidences.length > 1 ? ` (${audioEvidences.length})` : ''}
+                              </span>
+                            )}
+                            {allEvidences.length === 0 && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full neu-pill text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                <FileText className="w-3.5 h-3.5 text-slate-400" />
+                                Written Narrative Only
+                              </span>
+                            )}
+                          </div>
+
+                          {/* AI Findings & Forensics Notes */}
+                          <div className="p-3.5 rounded-2xl neu-inset space-y-2 text-xs">
+                            <p className="text-slate-800 dark:text-slate-100 leading-relaxed font-medium">
+                              {caseData.triage.image_analysis ||
+                                (allEvidences.length > 0
+                                  ? 'Attached media is ready for inspection. Click "Re-Analyze Text & Media" above to refresh multimodal findings.'
+                                  : 'No photo, video, or audio attachments were uploaded with this incident report.')}
+                            </p>
+                            {caseData.triage.web_forensics_notes && (
+                              <div className="pt-2 border-t border-slate-200/70 dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                <span className="font-bold text-slate-800 dark:text-slate-200 mr-1.5">
+                                  Media Forensics:
+                                </span>
+                                {caseData.triage.web_forensics_notes}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Media Corroboration Impact on Threat Index (0-100) & Credibility Score (0-100%) */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                            <div className="p-3 rounded-2xl neu-card space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-800 dark:text-slate-100">
+                                  Threat Index Impact (0–100)
+                                </span>
+                                <span className="font-mono font-extrabold text-sky-700 dark:text-sky-300">
+                                  {caseData.triage.threat_score}/100
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                {isMediaFlagged
+                                  ? `Flagged media held threat corroboration boost — counselor verification advised before escalation (${caseData.triage.severity_level} Risk).`
+                                  : inspectedModalities.length > 0
+                                  ? `Corroborated via ${inspectedModalities.join(', ')} alongside text narrative to calibrate ${caseData.triage.severity_level} Threat Index.`
+                                  : `Derived directly from incident narrative severity signals (${caseData.triage.severity_level} Risk).`}
+                              </p>
+                            </div>
+
+                            <div className="p-3 rounded-2xl neu-card space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-800 dark:text-slate-100">
+                                  Credibility Score Impact (0–100%)
+                                </span>
+                                <span
+                                  className={`font-mono font-extrabold ${
+                                    cred >= 75
+                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                      : cred >= 50
+                                      ? 'text-amber-600 dark:text-amber-400'
+                                      : 'text-rose-600 dark:text-rose-400'
+                                  }`}
+                                >
+                                  {cred}%
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                {isMediaFlagged
+                                  ? `Credibility penalized to ${cred}% (${caseData.triage.authenticity_assessment || 'Suspected False / Malicious'}) due to ${
+                                      isUnrelatedOrStaged
+                                        ? 'unrelated or staged media'
+                                        : isSuspectedStock
+                                        ? 'suspected stock imagery'
+                                        : 'spoofed chat artifacts'
+                                    }.`
+                                  : inspectedModalities.length > 0
+                                  ? `Verified ${inspectedModalities.join(', ')} corroborated report details → ${cred}% (${caseData.triage.authenticity_assessment || 'High Reliability'}).`
+                                  : `Scored from narrative consistency and contextual specificity → ${cred}%.`}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* 1-Click Google Lens Reverse Search (Strictly for Image Attachments) */}
+                          {imageEvidences.length > 0 && (
+                            <div className="pt-2 border-t border-slate-200/60 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Image origin check available for {imageEvidences.length} attached photo{imageEvidences.length > 1 ? 's' : ''}.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const firstImg = imageEvidences[0];
+                                  const cleanName = getCleanEvidenceName(firstImg);
+                                  handleReverseImageSearch(`/uploads/${cleanName}`);
+                                }}
+                                className="px-3.5 py-1.5 rounded-xl neu-pill text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 btn-tactile self-start sm:self-center shrink-0"
+                              >
+                                <Search className="w-3.5 h-3.5" /> Reverse Search (Google Lens) <ExternalLink className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 3. Brief Legal & Policy Match (No Dense Walls of Text) */}
                         <div className="p-5 rounded-3xl liquid-glass space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -814,7 +1260,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           </div>
                         </div>
 
-                        {/* 3. Recommended Next Steps (Clean Numbered Pills) */}
+                        {/* 4. Recommended Next Steps (Clean Numbered Pills) */}
                         {caseData.triage.recommended_actions && (
                           <div className="p-5 rounded-3xl liquid-glass space-y-3">
                             <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -832,39 +1278,6 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             </div>
                           </div>
                         )}
-
-                        {/* 4. Compact Visual Forensics & Reverse Search Bar */}
-                        <div className="p-4 rounded-2xl liquid-glass flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                          <div className="flex items-center gap-2.5">
-                            <Search className="w-4 h-4 text-sky-500 shrink-0" />
-                            <div>
-                              <span className="font-bold text-slate-800 dark:text-slate-100 mr-2">Evidence Forensics:</span>
-                              {caseData.triage.image_authenticity === 'AUTHENTIC_CAPTURE' ? (
-                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">✓ Authentic Capture</span>
-                              ) : caseData.triage.image_authenticity === 'SUSPECTED_INTERNET_STOCK' ? (
-                                <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">⚠ Suspected Stock Photo</span>
-                              ) : caseData.triage.image_authenticity === 'FAKED_CHAT_GENERATOR' ? (
-                                <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">⚠ Fake Chat Artifacts</span>
-                              ) : (
-                                <span className="text-[11px] text-slate-500">No Image Attached</span>
-                              )}
-                            </div>
-                          </div>
-
-                          {caseData.evidences && caseData.evidences.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const firstEv = caseData.evidences[0];
-                                const cleanName = firstEv.file_name || (firstEv.file_path ? firstEv.file_path.split(/[/\\]/).pop() : 'evidence.jpg');
-                                handleReverseImageSearch(`/uploads/${cleanName}`);
-                              }}
-                              className="px-3.5 py-1.5 rounded-xl neu-pill text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 btn-tactile self-start sm:self-center shrink-0"
-                            >
-                              <Search className="w-3.5 h-3.5" /> Reverse Search (Google Lens) <ExternalLink className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
                       </div>
                     );
                   })()}
@@ -1265,13 +1678,20 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             label: 'Peace Circle',
                             done: !!(caseData.mediation?.session_outcome && caseData.mediation.session_outcome !== 'PENDING'),
                             subTab: 'mediation' as const,
+                            detail:
+                              caseData.mediation?.session_outcome && caseData.mediation.session_outcome !== 'PENDING'
+                                ? formatSessionOutcome(caseData.mediation.session_outcome)
+                                : undefined,
+                            isEscalated:
+                              caseData.mediation?.session_outcome === 'NO_CONSENSUS_ESCALATED' ||
+                              caseData.mediation?.session_outcome === 'FAILED_ESCALATE',
                           },
                           {
                             label: 'Repair Compact',
                             done: !!caseData.agreement,
                             subTab: 'agreement' as const,
                           },
-                        ].map((m) => (
+                        ].map((m: { label: string; done: boolean; subTab: 'preconf' | 'mediation' | 'agreement'; detail?: string; isEscalated?: boolean }) => (
                           <button
                             key={m.label}
                             type="button"
@@ -1280,7 +1700,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               setActiveTab('restorative');
                             }}
                             className={`p-3.5 rounded-2xl flex items-center justify-between gap-2 text-left transition-all btn-tactile ${
-                              m.done
+                              m.isEscalated
+                                ? 'liquid-glass border-rose-400/50 dark:border-rose-500/40'
+                                : m.done
                                 ? 'liquid-glass border-emerald-400/50 dark:border-emerald-500/40'
                                 : 'neu-card'
                             }`}
@@ -1289,18 +1711,35 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">
                                 {m.label}
                               </span>
-                              <span className={`text-[10px] font-mono font-bold ${m.done ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                                {m.done ? '✓ Completed' : 'Recommended'}
+                              <span
+                                className={`text-[10px] font-mono font-bold block truncate ${
+                                  m.isEscalated
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : m.done
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-amber-600 dark:text-amber-400'
+                                }`}
+                                title={m.detail}
+                              >
+                                {m.detail ? m.detail : m.done ? '✓ Completed' : 'Recommended'}
                               </span>
                             </div>
                             <span
                               className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                                m.done
+                                m.isEscalated
+                                  ? 'bg-rose-500 text-white'
+                                  : m.done
                                   ? 'bg-emerald-500 text-white'
                                   : 'neu-inset text-amber-500'
                               }`}
                             >
-                              {m.done ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                              {m.isEscalated ? (
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                              ) : m.done ? (
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              )}
                             </span>
                           </button>
                         ))}

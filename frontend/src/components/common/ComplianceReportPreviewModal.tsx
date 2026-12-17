@@ -13,6 +13,27 @@ interface ComplianceReportPreviewModalProps {
   onClose: () => void;
 }
 
+const formatSessionOutcome = (outcome?: string): string => {
+  if (!outcome) return 'Recorded';
+  switch (outcome) {
+    case 'NO_CONSENSUS_ESCALATED':
+    case 'FAILED_ESCALATE':
+      return 'Mediation Unresolved — Escalated to Disciplinary Board';
+    case 'CONSENSUS_REACHED':
+      return 'Consensus Reached';
+    case 'INCOMPLETE_ADJOURNED':
+      return 'Adjourned • Follow-Up';
+    case 'PARTIAL_AGREEMENT':
+      return 'Partial Agreement';
+    case 'REFERRED_TO_DISCIPLINARY':
+      return 'Referred to Disciplinary Board';
+    case 'PENDING':
+      return 'Pending';
+    default:
+      return outcome.replace(/_/g, ' ');
+  }
+};
+
 export const ComplianceReportPreviewModal: React.FC<ComplianceReportPreviewModalProps> = ({
   caseId,
   isOpen,
@@ -220,7 +241,7 @@ export const ComplianceReportPreviewModal: React.FC<ComplianceReportPreviewModal
                 </span>
                 <div className="grid grid-cols-3 gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800">
                   <div>
-                    <span className="text-[10px] text-slate-400 block">Bullying Typology:</span>
+                    <span className="text-[10px] text-slate-400 block">Bullying Type:</span>
                     <span className="font-semibold">{preview.bullying_type} Bullying</span>
                   </div>
                   <div>
@@ -272,10 +293,16 @@ export const ComplianceReportPreviewModal: React.FC<ComplianceReportPreviewModal
                   </div>
 
                   <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/30 space-y-1">
-                    <div className="flex justify-between items-center">
-                      <span className="font-semibold">Peace Circle</span>
-                      <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                        {preview.session_outcome || 'RECORDED'}
+                    <div className="flex justify-between items-start gap-2">
+                      <span className="font-semibold shrink-0">Peace Circle</span>
+                      <span className={`text-[10px] font-mono font-bold text-right leading-tight ${
+                        preview.session_outcome === 'NO_CONSENSUS_ESCALATED' || preview.session_outcome === 'FAILED_ESCALATE'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : preview.session_outcome === 'INCOMPLETE_ADJOURNED' || preview.session_outcome === 'PENDING'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}>
+                        {formatSessionOutcome(preview.session_outcome)}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-500">{preview.mediation_schedule || 'Facilitated guidance circle'}</p>

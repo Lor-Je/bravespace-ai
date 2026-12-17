@@ -5,8 +5,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 from app.database.connection import engine, Base
-from app.database.seed_data import seed_database, ensure_demo_students_seeded
-from app.routers import auth, reports, cases, triage, restorative, compliance, admin, evidence
+from app.database.seed_data import seed_database, ensure_demo_students_seeded, ensure_panel_revision_seeds
+from app.routers import auth, reports, cases, triage, restorative, compliance, admin, evidence, bookings
 
 # Initialize DB tables and seed data
 Base.metadata.create_all(bind=engine)
@@ -33,6 +33,11 @@ def run_schema_migrations():
             ],
             "incident_reports": [
                 ("student_user_id", "INTEGER"),
+            ],
+            "mediation_sessions": [
+                ("venue", "VARCHAR(200) DEFAULT 'UC Main Guidance Office - Room 204'"),
+                ("reminder_lead_hours", "VARCHAR(50) DEFAULT '24,2'"),
+                ("cancellation_reason", "TEXT"),
             ],
         }
         for table, cols in column_migrations.items():
@@ -74,6 +79,7 @@ def run_schema_migrations():
                 conn.execute(text("DELETE FROM cases WHERE report_id NOT IN (SELECT report_id FROM incident_reports)"))
                 conn.execute(text("DELETE FROM mediation_sessions WHERE case_id NOT IN (SELECT case_id FROM cases)"))
                 conn.execute(text("DELETE FROM behavioral_agreements WHERE case_id NOT IN (SELECT case_id FROM cases)"))
+                conn.execute(text("DELETE FROM conference_notifications WHERE report_id NOT IN (SELECT report_id FROM incident_reports)"))
         except Exception:
             pass
     except Exception as mig_err:
@@ -83,6 +89,7 @@ run_schema_migrations()
 try:
     seed_database()
     ensure_demo_students_seeded()
+    ensure_panel_revision_seeds()
 except Exception as e:
     print(f"Database initialization notice: {e}")
 
@@ -115,6 +122,7 @@ app.include_router(restorative.router, prefix=settings.API_V1_STR)
 app.include_router(compliance.router, prefix=settings.API_V1_STR)
 app.include_router(admin.router, prefix=settings.API_V1_STR)
 app.include_router(evidence.router, prefix=settings.API_V1_STR)
+app.include_router(bookings.router, prefix=settings.API_V1_STR)
 
 @app.get("/health")
 def health():

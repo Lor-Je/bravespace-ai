@@ -5,7 +5,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
-from app.database.models import IncidentReport, AITriage, Case, Evidence, School, CaseMessage, User
+from app.database.models import (
+    IncidentReport, AITriage, Case, Evidence, School, CaseMessage, User,
+    MediationSession, ConferenceNotification
+)
 from app.schemas.pydantic_models import (
     ReportCreate, ReportSubmitResponse, PublicReportStatusOut,
     CaseMessageCreate, CaseMessageOut, VoluntaryDisclosureRequest, WeeklyQuotaOut
@@ -13,6 +16,10 @@ from app.schemas.pydantic_models import (
 from app.routers.auth import get_current_student, compute_weekly_quota, WEEKLY_REPORT_LIMIT
 from app.services.ai_triage import analyze_incident_report
 from app.services.audit_service import log_audit_event
+from app.services.notification_service import (
+    DEFAULT_VENUE, DEFAULT_REMINDER_LEAD_HOURS,
+    compute_countdown, ensure_upcoming_auto_reminders, serialize_notification
+)
 
 router = APIRouter(prefix="/reports", tags=["Anonymous Reports & Public Tracker"])
 
@@ -105,28 +112,29 @@ def submit_anonymous_report(
     db.commit()
     db.refresh(report)
 
-    # Link any previously uploaded evidence
-    has_image_evidence = False
-    image_paths = []
+    # Link any previously uploaded evidence (images, videos, and audio clips)
+    has_media_evidence = False
+    media_paths = []
     if report_in.evidence_ids:
         for ev_id in report_in.evidence_ids:
             ev = db.query(Evidence).filter(Evidence.evidence_id == ev_id).first()
             if ev:
                 ev.report_id = report.report_id
-                has_image_evidence = True
+                has_media_evidence = True
                 if ev.file_path:
-                    image_paths.append(str(ev.file_path))
+                    media_paths.append(str(ev.file_path))
         db.commit()
 
-    # Execute Multimodal AI Triage Engine
+    # Execute Multimodal AI Triage Engine (Text + Images + Videos + Audio)
     triage_results = analyze_incident_report(
         description=report.description,
         bullying_type=report.bullying_type,
         location=report.location,
         frequency=report.frequency,
         educational_level=report.educational_level,
-        has_image_evidence=has_image_evidence,
-        image_paths=image_paths
+        has_image_evidence=has_media_evidence,
+        image_paths=media_paths,
+        media_paths=media_paths,
     )
 
     # Save AI Triage record
@@ -156,16 +164,22 @@ def submit_anonymous_report(
         User.is_active == True
     ).first()
 
-    # Determine Initial Status (Auto-Quarantine low-credibility/troll reports)
+    # Determine Initial Status (Auto-Quarantine low-credibility/troll/staged-media reports)
     credibility = triage_results.get("credibility_score", 85)
     auth_verdict = triage_results.get("authenticity_assessment", "High Reliability")
-    is_quarantined = (credibility < 30) or (auth_verdict == "Suspected False / Malicious" and credibility < 40)
+    image_auth = triage_results.get("image_authenticity", "AUTHENTIC_CAPTURE")
+    is_quarantined = (
+        (credibility < 30)
+        or (auth_verdict == "Suspected False / Malicious" and credibility < 40)
+        or (image_auth in ("SUSPECTED_INTERNET_STOCK", "FAKED_CHAT_GENERATOR", "UNRELATED_OR_STAGED_MEDIA"))
+    )
 
     if is_quarantined:
         initial_status = "QUARANTINED"
         case_note_text = (
             f"[AI Automated Spam Quarantine]: Isolated due to low credibility index ({credibility}/100, "
-            f"Verdict: {auth_verdict}). Flagged as potential troll/prank content. Preserved in compliance audit quarantine."
+            f"Verdict: {auth_verdict}, Media: {image_auth}). Flagged as potential troll/prank or staged/invalid media. "
+            "Preserved in compliance audit quarantine."
         )
     else:
         initial_status = "ACTIVE" if designated_counselor else "PENDING"
@@ -289,6 +303,54 @@ def get_public_case_status(token: str, db: Session = Depends(get_db)):
 
     messages = db.query(CaseMessage).filter(CaseMessage.report_id == report.report_id).order_by(CaseMessage.created_at.asc()).all()
 
+    # Build upcoming_conference & student-facing notifications/reminders
+    upcoming_conference = None
+    if case_file:
+        case_sessions = (
+            db.query(MediationSession)
+            .filter(
+                MediationSession.case_id == case_file.case_id,
+                MediationSession.conference_schedule.isnot(None),
+            )
+            .order_by(MediationSession.created_at.desc())
+            .all()
+        )
+        scheduled_sessions = [s for s in case_sessions if (s.status or "").upper() == "SCHEDULED"]
+        if scheduled_sessions:
+            ensure_upcoming_auto_reminders(db, scheduled_sessions, recipient_role="STUDENT")
+            primary_sess = sorted(scheduled_sessions, key=lambda s: s.conference_schedule)[0]
+        elif case_sessions:
+            primary_sess = case_sessions[0]
+        else:
+            primary_sess = None
+
+        if primary_sess and (primary_sess.status or "").upper() in ("SCHEDULED", "CANCELLED", "POSTPONED"):
+            countdown_label, urgency = compute_countdown(primary_sess.conference_schedule)
+            if (primary_sess.status or "").upper() == "CANCELLED":
+                countdown_label = "Cancelled"
+                urgency = "PAST"
+            upcoming_conference = {
+                "mediation_id": primary_sess.mediation_id,
+                "conference_schedule": primary_sess.conference_schedule.isoformat() if primary_sess.conference_schedule else None,
+                "venue": primary_sess.venue or DEFAULT_VENUE,
+                "status": primary_sess.status or "SCHEDULED",
+                "countdown_label": countdown_label,
+                "urgency": urgency,
+                "reminder_lead_hours": primary_sess.reminder_lead_hours or DEFAULT_REMINDER_LEAD_HOURS,
+                "cancellation_reason": primary_sess.cancellation_reason,
+            }
+
+    student_notifs = (
+        db.query(ConferenceNotification)
+        .filter(
+            ConferenceNotification.report_id == report.report_id,
+            ConferenceNotification.recipient_role == "STUDENT",
+        )
+        .order_by(ConferenceNotification.created_at.desc())
+        .limit(20)
+        .all()
+    )
+
     return {
         "anonymous_token": report.anonymous_token,
         "school_name": report.school.name if report.school else "Designated School",
@@ -315,6 +377,8 @@ def get_public_case_status(token: str, db: Session = Depends(get_db)):
         "staff_commitment_notes": case_file.staff_commitment_notes if case_file else None,
         "csu_dispatched": case_file.csu_dispatched if (case_file and case_file.csu_dispatched is not None) else False,
         "csu_dispatch_notes": case_file.csu_dispatch_notes if case_file else None,
+        "upcoming_conference": upcoming_conference,
+        "notifications": [serialize_notification(n) for n in student_notifs],
     }
 
 @router.post("/status/{token}/reveal-identity")

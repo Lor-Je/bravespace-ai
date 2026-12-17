@@ -12,7 +12,9 @@ from app.database.models import (
 )
 from app.schemas.pydantic_models import ComplianceGenerateRequest, AnalyticsOverview
 from app.routers.auth import get_current_user
-from app.services.pdf_generator import generate_deped_ra10627_pdf, generate_college_osa_pdf
+from app.services.pdf_generator import (
+    generate_deped_ra10627_pdf, generate_college_osa_pdf, format_mediation_outcome
+)
 from app.services.audit_service import log_audit_event
 from app.core.config import settings
 
@@ -120,10 +122,12 @@ def get_compliance_report_preview(
     rep = case.report
     triage = rep.ai_triage
     school = rep.school
-    mediation = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).first()
-    agreement = db.query(BehavioralAgreement).filter(BehavioralAgreement.case_id == case.case_id).first()
+    mediation = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).order_by(MediationSession.created_at.desc()).first()
+    agreement = db.query(BehavioralAgreement).filter(BehavioralAgreement.case_id == case.case_id).order_by(BehavioralAgreement.created_at.desc()).first()
 
     counselor_name = f"{case.assigned_counselor.first_name} {case.assigned_counselor.last_name}" if case.assigned_counselor else "Maria Corazon Dela Cruz, RGC"
+    raw_outcome = mediation.session_outcome if mediation else "PENDING"
+    formatted_outcome = format_mediation_outcome(raw_outcome)
 
     return {
         "case_id": case.case_id,
@@ -157,7 +161,8 @@ def get_compliance_report_preview(
         "power_imbalance_safe": mediation.power_imbalance_safe if mediation else True,
         "pre_conference_notes": mediation.pre_conference_notes if mediation else None,
         "mediation_schedule": mediation.conference_schedule.strftime("%B %d, %Y %I:%M %p") if (mediation and mediation.conference_schedule) else None,
-        "session_outcome": mediation.session_outcome if mediation else "PENDING",
+        "session_outcome": formatted_outcome if raw_outcome in ("NO_CONSENSUS_ESCALATED", "FAILED_ESCALATE") else raw_outcome,
+        "session_outcome_label": formatted_outcome,
         "facilitator_notes": mediation.facilitator_notes if mediation else None,
         "agreement_terms": mediation.agreement_terms if mediation else None,
         # Behavioral Compact
@@ -201,8 +206,8 @@ def generate_compliance_pdf(
 
     rep = case.report
     triage = rep.ai_triage
-    mediation = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).first()
-    agreement = db.query(BehavioralAgreement).filter(BehavioralAgreement.case_id == case.case_id).first()
+    mediation = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).order_by(MediationSession.created_at.desc()).first()
+    agreement = db.query(BehavioralAgreement).filter(BehavioralAgreement.case_id == case.case_id).order_by(BehavioralAgreement.created_at.desc()).first()
 
     report_dict = {
         "anonymous_token": rep.anonymous_token,

@@ -35,5 +35,6 @@ class Settings(BaseModel):
     # File Storage
     UPLOAD_FOLDER: Path = UPLOADS_DIR
     MAX_FILE_SIZE_MB: int = 15
+    MAX_MEDIA_FILE_SIZE_MB: int = 25
 
 settings = Settings()

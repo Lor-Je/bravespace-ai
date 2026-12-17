@@ -1,6 +1,7 @@
 import {
   User, Persona, CaseSummary, CaseDetail, PublicReportStatus,
-  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview, WeeklyQuota, StudentLookupResult
+  AnalyticsOverview, AuditLog, ComplianceHistoryItem, School, ComplianceReportPreview,
+  WeeklyQuota, StudentLookupResult, BookingCalendarResponse, ConferenceNotificationsResponse
 } from '../types';
 
 const API_BASE = '/api/v1';
@@ -224,6 +225,8 @@ export const api = {
 
   recordMediation: (caseId: number, data: {
     conference_schedule: string;
+    venue?: string;
+    reminder_lead_hours?: string;
     session_outcome: string;
     facilitator_notes?: string;
     agreement_terms?: string;
@@ -232,6 +235,57 @@ export const api = {
   }) => request<any>(`/restorative/cases/${caseId}/mediation`, {
     method: 'POST',
     body: JSON.stringify(data),
+  }),
+
+  // Guidance Counselor Booking Calendar & Conference Notifications
+  getBookingCalendar: (params?: { year?: number; month?: number; date?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.year !== undefined) query.append('year', String(params.year));
+    if (params?.month !== undefined) query.append('month', String(params.month));
+    if (params?.date) query.append('date', params.date);
+    const qs = query.toString();
+    return request<BookingCalendarResponse>(`/bookings/calendar${qs ? `?${qs}` : ''}`);
+  },
+
+  createBooking: (payload: {
+    case_id: number;
+    conference_schedule: string;
+    venue: string;
+    reminder_lead_hours?: string;
+    notes?: string;
+  }) => request<any>('/bookings', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+
+  rescheduleBooking: (mediationId: number, payload: {
+    conference_schedule: string;
+    venue?: string;
+    reminder_lead_hours?: string;
+    reason?: string;
+  }) => request<any>(`/bookings/${mediationId}/reschedule`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  }),
+
+  cancelBooking: (mediationId: number, reason?: string) => request<any>(`/bookings/${mediationId}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason: reason || '' }),
+  }),
+
+  sendBookingReminder: (mediationId: number, leadTimeLabel?: string) => request<any>(`/bookings/${mediationId}/send-reminder`, {
+    method: 'POST',
+    body: JSON.stringify({ lead_time_label: leadTimeLabel }),
+  }),
+
+  getConferenceNotifications: () => request<ConferenceNotificationsResponse>('/bookings/notifications'),
+
+  markNotificationRead: (notificationId: number) => request<any>(`/bookings/notifications/${notificationId}/read`, {
+    method: 'PUT',
+  }),
+
+  markAllNotificationsRead: () => request<any>('/bookings/notifications/read-all', {
+    method: 'PUT',
   }),
 
   createAgreement: (caseId: number, data: {

@@ -10,6 +10,10 @@ from app.schemas.pydantic_models import (
 )
 from app.routers.auth import get_current_user
 from app.services.audit_service import log_audit_event
+from app.services.notification_service import (
+    DEFAULT_VENUE, DEFAULT_REMINDER_LEAD_HOURS,
+    to_naive_utc, create_conference_notifications
+)
 
 router = APIRouter(prefix="/restorative", tags=["Restorative Justice Digital Workflow"])
 
@@ -86,7 +90,15 @@ def schedule_or_record_mediation(
     if not case:
         raise HTTPException(status_code=404, detail="Case file not found")
 
-    session = db.query(MediationSession).filter(MediationSession.case_id == case.case_id).first()
+    session = (
+        db.query(MediationSession)
+        .filter(MediationSession.case_id == case.case_id)
+        .order_by(MediationSession.created_at.desc())
+        .first()
+    )
+    was_scheduled = bool(session and session.conference_schedule and session.status == "SCHEDULED")
+    prev_schedule = session.conference_schedule if session else None
+
     if not session:
         session = MediationSession(
             case_id=case.case_id,
@@ -94,15 +106,46 @@ def schedule_or_record_mediation(
         )
         db.add(session)
 
-    session.conference_schedule = med_in.conference_schedule
-    session.session_outcome = med_in.session_outcome
+    normalized_outcome = (med_in.session_outcome or "PENDING").strip()
+    if normalized_outcome == "FAILED_ESCALATE":
+        normalized_outcome = "NO_CONSENSUS_ESCALATED"
+
+    new_schedule = to_naive_utc(med_in.conference_schedule)
+    session.conference_schedule = new_schedule
+    session.session_outcome = normalized_outcome
     session.facilitator_notes = med_in.facilitator_notes
     session.agreement_terms = med_in.agreement_terms
-    session.follow_up_date = med_in.follow_up_date
+    session.follow_up_date = to_naive_utc(med_in.follow_up_date) if med_in.follow_up_date else None
     session.status = med_in.status
+    session.venue = (med_in.venue or session.venue or DEFAULT_VENUE).strip()
+    session.reminder_lead_hours = (med_in.reminder_lead_hours or session.reminder_lead_hours or DEFAULT_REMINDER_LEAD_HOURS).strip()
+    if session.status == "SCHEDULED":
+        session.cancellation_reason = None
 
     case.case_status = "MEDIATION"
     case.report.status = "MEDIATION"
+
+    db.flush()
+
+    # Sync conference notifications & Days/Hours reminders for Student & Counselor
+    actor_name = f"{current_user.first_name} {current_user.last_name}"
+    if session.status == "CANCELLED":
+        create_conference_notifications(
+            db=db,
+            case=case,
+            session=session,
+            event_type="CANCELLED",
+            actor_name=actor_name,
+        )
+    elif session.conference_schedule is not None and session.status == "SCHEDULED":
+        event_type = "RESCHEDULED" if (was_scheduled and prev_schedule != new_schedule) else "SCHEDULED"
+        create_conference_notifications(
+            db=db,
+            case=case,
+            session=session,
+            event_type=event_type,
+            actor_name=actor_name,
+        )
 
     db.commit()
     db.refresh(session)
@@ -115,13 +158,16 @@ def schedule_or_record_mediation(
         user_id=current_user.user_id,
         user_email=current_user.email,
         ip_address=client_ip,
-        details=f"Mediation outcome logged for Case #{case_id}: {med_in.session_outcome}"
+        details=f"Mediation outcome logged for Case #{case_id}: {normalized_outcome} (Venue: {session.venue})"
     )
 
     return {
         "message": "Mediation session logged successfully.",
+        "mediation_id": session.mediation_id,
         "session_outcome": session.session_outcome,
-        "status": session.status
+        "status": session.status,
+        "venue": session.venue,
+        "reminder_lead_hours": session.reminder_lead_hours,
     }
 
 @router.post("/cases/{case_id}/agreement")

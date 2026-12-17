@@ -10,8 +10,23 @@ from reportlab.platypus import (
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 
-from typing import Tuple, Any
+from typing import Tuple, Any, Optional
 from app.core.config import settings
+
+
+def format_mediation_outcome(outcome: Optional[str]) -> str:
+    """Formats internal mediation outcome codes into clear, unambiguous compliance labels."""
+    code = (outcome or "PENDING").strip().upper()
+    mapping = {
+        "CONSENSUS_REACHED": "Consensus Reached",
+        "INCOMPLETE_ADJOURNED": "Adjourned — Follow-Up Scheduled",
+        "PARTIAL_AGREEMENT": "Partial Agreement Reached",
+        "NO_CONSENSUS_ESCALATED": "Mediation Unresolved — Escalated to Disciplinary Board",
+        "FAILED_ESCALATE": "Mediation Unresolved — Escalated to Disciplinary Board",
+        "REFERRED_TO_DISCIPLINARY": "Mediation Unresolved — Escalated to Disciplinary Board",
+        "PENDING": "Pending",
+    }
+    return mapping.get(code, outcome or "Pending")
 
 def generate_deped_ra10627_pdf(report_data: dict, case_data: dict = None, mediation_data: dict = None) -> tuple:
     """
@@ -112,7 +127,7 @@ def generate_deped_ra10627_pdf(report_data: dict, case_data: dict = None, mediat
             Paragraph("Child Protection Desk (K-12)", body_style)
         ],
         [
-            Paragraph("<b>Incident Typology:</b>", body_style),
+            Paragraph("<b>Incident Type:</b>", body_style),
             Paragraph(category, body_style),
             Paragraph("<b>Case Status:</b>", body_style),
             Paragraph(f"<b>{status}</b>", body_style)
@@ -159,7 +174,8 @@ def generate_deped_ra10627_pdf(report_data: dict, case_data: dict = None, mediat
     rj_rows.append([Paragraph("1. Pre-Conference Assessment", body_style), Paragraph(f"<b>{pre_conf_status}:</b> {pre_notes}", body_style)])
 
     # Mediation
-    med_outcome = mediation_data.get('session_outcome', 'CONSENSUS_REACHED') if mediation_data else 'In Progress'
+    med_outcome_raw = mediation_data.get('session_outcome', 'CONSENSUS_REACHED') if mediation_data else 'In Progress'
+    med_outcome = format_mediation_outcome(med_outcome_raw) if mediation_data else 'In Progress'
     med_notes = mediation_data.get('facilitator_notes', 'Joint restorative circle conducted with trained guidance counselor. Accountabilities acknowledged.') if mediation_data else 'Scheduled under CPC protocols.'
     rj_rows.append([Paragraph("2. Mediation Conference", body_style), Paragraph(f"<b>{med_outcome}:</b> {med_notes}", body_style)])
 
@@ -286,8 +302,9 @@ def generate_college_osa_pdf(report_data: dict, case_data: dict = None, mediatio
     elements.append(Spacer(1, 8))
 
     elements.append(Paragraph("II. OSA RESTORATIVE MEDIATION & BEHAVIORAL CONTRACT", section_header))
+    osa_outcome = format_mediation_outcome(mediation_data.get('session_outcome')) if mediation_data else "Pending"
     elements.append(Paragraph("• Pre-Conference Safety Assessment executed to ensure non-retaliation.", body_style))
-    elements.append(Paragraph("• Structured peer-accountability dialogue facilitated by OSA counselor.", body_style))
+    elements.append(Paragraph(f"• Mediation Outcome: <b>{osa_outcome}</b>.", body_style))
     elements.append(Paragraph("• Restorative Repair Plan: Community engagement and behavioral probation check-in.", body_style))
     elements.append(Spacer(1, 14))
 

@@ -4,7 +4,8 @@ import { api } from '../../api/client';
 import { PublicReportStatus, CaseMessage } from '../../types';
 import {
   Search, Lock, CheckCircle2, MessageSquare, Send,
-  AlertCircle, RefreshCw, UserPlus, X, ShieldCheck, Bot, Sparkles
+  AlertCircle, RefreshCw, UserPlus, X, ShieldCheck, Bot, Sparkles,
+  Calendar, Clock, MapPin, Bell, ChevronDown, ChevronUp, CalendarClock, CalendarX2
 } from 'lucide-react';
 import { TypingIndicator } from '../common/TypingIndicator';
 import { FormattedChatMessage } from '../common/FormattedChatMessage';
@@ -28,6 +29,33 @@ export const TokenTracker: React.FC<TokenTrackerProps> = ({
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [animatingMessageId, setAnimatingMessageId] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Conference notifications collapsible state
+  const [showNotifList, setShowNotifList] = useState(true);
+
+  const parseReminderChips = (leadHours?: string): string[] => {
+    const raw = (leadHours || '24,2')
+      .split(',')
+      .map((s) => parseInt(s.trim(), 10))
+      .filter((n) => !Number.isNaN(n) && n > 0)
+      .sort((a, b) => b - a);
+    const list = raw.length > 0 ? raw : [24, 2];
+    return list.map((h) => `Reminder ${h} ${h === 1 ? 'hr' : 'hrs'} before`);
+  };
+
+  const formatConferenceTime = (iso?: string | null) => {
+    if (!iso) return 'To be announced';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return iso;
+    return dt.toLocaleString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  };
 
   // Voluntary identity disclosure state
   const [showRevealModal, setShowRevealModal] = useState(false);
@@ -272,7 +300,7 @@ export const TokenTracker: React.FC<TokenTrackerProps> = ({
                 </span>
               </div>
               <div className="p-3.5 rounded-2xl neu-card">
-                <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Typology</span>
+                <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Type</span>
                 <span className="font-bold text-sky-600 dark:text-sky-400 mt-1 block">
                   {statusData.bullying_type}
                 </span>
@@ -364,6 +392,269 @@ export const TokenTracker: React.FC<TokenTrackerProps> = ({
               </button>
             )}
           </div>
+
+          {/* Upcoming Conference & Reminder Card */}
+          {statusData.upcoming_conference && (() => {
+            const conf = statusData.upcoming_conference;
+            const isCancelled = conf.status?.toUpperCase() === 'CANCELLED';
+            const isRescheduled = conf.status?.toUpperCase() === 'RESCHEDULED';
+            const isHoursUrgent = conf.urgency === 'HOURS' && !isCancelled;
+            const reminderChips = parseReminderChips(conf.reminder_lead_hours);
+
+            return (
+              <div
+                className={`relative overflow-hidden rounded-3xl liquid-glass p-5 sm:p-6 space-y-4 ${
+                  isCancelled
+                    ? 'border-rose-400/50'
+                    : isHoursUrgent
+                    ? 'border-amber-400/60'
+                    : 'border-sky-400/50'
+                }`}
+              >
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -top-16 -right-16 w-56 h-40 rounded-full blur-3xl ${
+                    isCancelled
+                      ? 'bg-rose-400/15'
+                      : isHoursUrgent
+                      ? 'bg-amber-400/20'
+                      : 'bg-sky-400/20'
+                  }`}
+                />
+
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-2xl text-white flex items-center justify-center shrink-0 shadow-md ${
+                        isCancelled
+                          ? 'bg-gradient-to-br from-rose-500 to-red-600'
+                          : isHoursUrgent
+                          ? 'bg-gradient-to-br from-amber-500 to-orange-600'
+                          : 'bg-gradient-to-br from-sky-500 to-indigo-600'
+                      }`}
+                    >
+                      {isCancelled ? (
+                        <CalendarX2 className="w-5 h-5" />
+                      ) : isRescheduled ? (
+                        <CalendarClock className="w-5 h-5" />
+                      ) : (
+                        <Calendar className="w-5 h-5" />
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400 block">
+                        Private Guidance Conference
+                      </span>
+                      <h4 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-tight mt-0.5">
+                        {isCancelled
+                          ? 'Scheduled Conference Cancelled'
+                          : 'Upcoming Restorative Conference & Reminders'}
+                      </h4>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                        isCancelled
+                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/45'
+                          : isRescheduled
+                          ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-400/45'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/45'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isCancelled
+                            ? 'bg-rose-500'
+                            : isRescheduled
+                            ? 'bg-indigo-500'
+                            : 'bg-emerald-500'
+                        }`}
+                      />
+                      {conf.status
+                        ? conf.status.charAt(0).toUpperCase() + conf.status.slice(1).toLowerCase()
+                        : 'Scheduled'}
+                    </span>
+
+                    {!isCancelled && conf.countdown_label && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                          isHoursUrgent
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-400/50'
+                            : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-400/50'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        {conf.countdown_label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3.5 rounded-2xl neu-card flex items-start gap-2.5">
+                    <Clock className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                        Date &amp; Time
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                        {formatConferenceTime(conf.conference_schedule)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl neu-card flex items-start gap-2.5">
+                    <MapPin className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                        Safe Private Venue
+                      </span>
+                      <span className="font-bold text-slate-900 dark:text-white mt-0.5 block">
+                        {conf.venue || 'UC Main Guidance Office - Room 204'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {isCancelled && conf.cancellation_reason && (
+                  <div className="relative z-10 p-3 rounded-2xl bg-rose-500/10 border border-rose-400/40 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                    <strong className="font-bold">Counselor Note:</strong> {conf.cancellation_reason}
+                  </div>
+                )}
+
+                {!isCancelled && (
+                  <div className="relative z-10 flex flex-wrap items-center gap-2 pt-1">
+                    {reminderChips.map((chip) => (
+                      <span
+                        key={chip}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full neu-pill text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <Bell className="w-3 h-3 text-amber-500" />
+                        {chip}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Compact Collapsible Conference Notifications & Reminders List */}
+          {statusData.notifications && statusData.notifications.length > 0 && (
+            <div className="rounded-3xl liquid-glass p-4 sm:p-5 space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowNotifList((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-2 text-left"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white leading-tight">
+                      Conference Notifications &amp; Reminders
+                    </h4>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {statusData.notifications.length} alert{statusData.notifications.length === 1 ? '' : 's'} &amp; schedule notice{statusData.notifications.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                </div>
+
+                <span className="w-7 h-7 rounded-xl neu-pill flex items-center justify-center text-slate-500 dark:text-slate-300">
+                  {showNotifList ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </span>
+              </button>
+
+              {showNotifList && (
+                <div className="space-y-2 pt-2 border-t border-white/40 dark:border-white/10 max-h-64 overflow-y-auto">
+                  {statusData.notifications.map((notif) => {
+                    const isHours = notif.event_type === 'REMINDER_HOURS';
+                    const isCancelled = notif.event_type === 'CANCELLED';
+                    const isRescheduled = notif.event_type === 'RESCHEDULED';
+
+                    return (
+                      <div
+                        key={`${notif.notification_id}-${notif.created_at}`}
+                        className="p-3 rounded-2xl neu-inset flex items-start gap-2.5 text-xs"
+                      >
+                        <div
+                          className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                            isCancelled
+                              ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                              : isHours
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              : isRescheduled
+                              ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+                              : 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                          }`}
+                        >
+                          {isCancelled ? (
+                            <CalendarX2 className="w-3.5 h-3.5" />
+                          ) : isRescheduled ? (
+                            <CalendarClock className="w-3.5 h-3.5" />
+                          ) : isHours ? (
+                            <Clock className="w-3.5 h-3.5" />
+                          ) : (
+                            <Bell className="w-3.5 h-3.5" />
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {notif.title}
+                            </span>
+                            {notif.lead_time_label && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                  isHours
+                                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-400/45'
+                                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-400/45'
+                                }`}
+                              >
+                                {notif.lead_time_label}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {notif.message}
+                          </p>
+                          {(notif.venue || notif.conference_schedule) && (
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
+                              {notif.conference_schedule && (
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="w-2.5 h-2.5 text-sky-500" />
+                                  {new Date(notif.conference_schedule).toLocaleString(undefined, {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: 'numeric',
+                                    minute: '2-digit',
+                                  })}
+                                </span>
+                              )}
+                              {notif.venue && (
+                                <span className="inline-flex items-center gap-1">
+                                  <MapPin className="w-2.5 h-2.5 text-indigo-500" />
+                                  {notif.venue}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 2-Way Encrypted Confidential Guidance Feed */}
           <div className="rounded-3xl liquid-glass p-5 sm:p-6 space-y-4">

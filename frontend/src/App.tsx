@@ -11,6 +11,7 @@ import { ReportWizard } from './components/student/ReportWizard';
 import { TokenTracker } from './components/student/TokenTracker';
 import { EmergencyResources } from './components/student/EmergencyResources';
 import { CaseQueue } from './components/counselor/CaseQueue';
+import { CounselorBookingCalendar } from './components/counselor/CounselorBookingCalendar';
 import { AnalyticsDashboard } from './components/admin/AnalyticsDashboard';
 import { StaffManagement } from './components/admin/StaffManagement';
 import { AuditLogViewer } from './components/admin/AuditLogViewer';
@@ -180,6 +181,13 @@ export function App() {
               />
             )}
 
+            {activeView === 'bookings' && (
+              <CounselorBookingCalendar
+                key={`counselor-bookings-${currentUser?.user_id}-${currentUser?.department}`}
+                currentUser={currentUser}
+              />
+            )}
+
             {activeView === 'analytics' && (
               <AnalyticsDashboard key={`counselor-analytics-${currentUser?.user_id}`} />
             )}
@@ -198,6 +206,13 @@ export function App() {
                 key={`admin-cases-${currentUser?.user_id}`}
                 currentUser={currentUser}
                 initialDepartment="All"
+              />
+            )}
+
+            {activeView === 'bookings' && (
+              <CounselorBookingCalendar
+                key={`admin-bookings-${currentUser?.user_id}`}
+                currentUser={currentUser}
               />
             )}
 

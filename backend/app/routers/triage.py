@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.database.models import IncidentReport, AITriage, User
@@ -8,6 +8,7 @@ from app.services.audit_service import log_audit_event
 
 router = APIRouter(prefix="/triage", tags=["Multimodal AI Triage"])
 
+
 @router.post("/re-analyze/{report_id}")
 def rerun_triage_analysis(
     report_id: int,
@@ -16,23 +17,25 @@ def rerun_triage_analysis(
     db: Session = Depends(get_db)
 ):
     """
-    Reruns the Multimodal AI Triage Engine on an existing report.
-    Useful when additional evidence or narrative edits have been supplied.
+    Reruns the Multimodal AI Triage Engine on an existing report using ALL attached
+    evidence paths (images, videos, and audio clips).
     """
     report = db.query(IncidentReport).filter(IncidentReport.report_id == report_id).first()
     if not report:
         raise HTTPException(status_code=404, detail="Incident report not found")
 
-    has_image = len(report.evidences) > 0
-    image_paths = [str(ev.file_path) for ev in report.evidences if ev.file_path]
+    media_paths = [str(ev.file_path) for ev in report.evidences if ev.file_path]
+    has_media = len(media_paths) > 0 or len(report.evidences) > 0
+
     triage_result = analyze_incident_report(
         description=report.description,
         bullying_type=report.bullying_type,
         location=report.location,
         frequency=report.frequency,
         educational_level=report.educational_level,
-        has_image_evidence=has_image,
-        image_paths=image_paths
+        has_image_evidence=has_media,
+        image_paths=media_paths,
+        media_paths=media_paths,
     )
 
     triage = report.ai_triage
@@ -58,6 +61,13 @@ def rerun_triage_analysis(
     db.commit()
     db.refresh(triage)
 
+    media_analyzed = triage_result.get("media_analyzed") or {
+        "image": 0,
+        "video": 0,
+        "audio": 0,
+        "total": len(media_paths),
+    }
+
     client_ip = request.client.host if request.client else "127.0.0.1"
     log_audit_event(
         db=db,
@@ -66,7 +76,10 @@ def rerun_triage_analysis(
         user_id=current_user.user_id,
         user_email=current_user.email,
         ip_address=client_ip,
-        details=f"Re-analyzed Report #{report_id}. New threat score: {triage.threat_score}/100, credibility: {triage.credibility_score}/100"
+        details=(
+            f"Re-analyzed Report #{report_id} ({media_analyzed.get('total', 0)} media file(s)). "
+            f"New threat score: {triage.threat_score}/100, credibility: {triage.credibility_score}/100"
+        ),
     )
 
     return {
@@ -76,7 +89,12 @@ def rerun_triage_analysis(
         "credibility_score": triage.credibility_score,
         "authenticity_assessment": triage.authenticity_assessment,
         "image_authenticity": triage.image_authenticity,
+        "web_forensics_notes": triage.web_forensics_notes,
+        "text_analysis": triage.text_analysis,
+        "image_analysis": triage.image_analysis,
+        "recommended_actions": triage.recommended_actions,
         "categorization": triage.categorization,
         "confidence_score": triage.confidence_score,
-        "reasoning": triage.reasoning
+        "reasoning": triage.reasoning,
+        "media_analyzed": media_analyzed,
     }

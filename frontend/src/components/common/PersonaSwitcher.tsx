@@ -76,18 +76,18 @@ export const PersonaSwitcher: React.FC<PersonaSwitcherProps> = ({
     <div className="relative">
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-pro-surface hover:bg-pro-surfaceHover border border-pro-border text-xs font-semibold text-[var(--text-primary)] transition-all shadow-sm btn-tactile group"
+        className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-xl bg-pro-surface hover:bg-pro-surfaceHover border border-pro-border text-xs font-semibold text-[var(--text-primary)] transition-all shadow-sm btn-tactile group shrink-0 whitespace-nowrap"
       >
-        <div className="flex items-center gap-2 text-left">
-          <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse" />
+        <div className="flex items-center gap-1.5 sm:gap-2 text-left whitespace-nowrap">
+          <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse shrink-0" />
           <span className="font-bold text-[var(--text-primary)] hidden sm:inline truncate max-w-[170px]">
             {currentPersona.title}
           </span>
-          <span className={`text-[10px] px-2 py-0.5 rounded border font-mono font-bold ${currentPersona.badgeClass}`}>
+          <span className={`text-[10px] px-1.5 sm:px-2 py-0.5 rounded border font-mono font-bold whitespace-nowrap shrink-0 ${currentPersona.badgeClass}`}>
             {currentPersona.dept}
           </span>
         </div>
-        <ChevronDown className={`w-3.5 h-3.5 text-sky-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-3.5 h-3.5 text-sky-500 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (

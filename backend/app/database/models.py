@@ -80,6 +80,7 @@ class IncidentReport(Base):
     evidences = relationship("Evidence", back_populates="report", cascade="all, delete-orphan")
     case_file = relationship("Case", back_populates="report", uselist=False, cascade="all, delete-orphan")
     messages = relationship("CaseMessage", back_populates="report", cascade="all, delete-orphan")
+    conference_notifications = relationship("ConferenceNotification", back_populates="report", cascade="all, delete-orphan")
 
 
 class AITriage(Base):
@@ -113,13 +114,27 @@ class Evidence(Base):
     report_id = Column(Integer, ForeignKey("incident_reports.report_id"), nullable=False)
     file_name = Column(String(255), nullable=False)
     file_path = Column(String(500), nullable=False)
-    file_type = Column(String(50), nullable=False)  # image/jpeg, image/png, image/webp
+    file_type = Column(String(50), nullable=False)  # image/*, audio/*, video/*
     file_size_kb = Column(Integer, default=0)
     exif_stripped = Column(Boolean, default=True)
     metadata_summary = Column(Text, nullable=True)  # sanitized details (GPS stripped, camera ID removed)
     uploaded_at = Column(DateTime, default=utc_now)
 
     report = relationship("IncidentReport", back_populates="evidences")
+
+    @property
+    def media_kind(self) -> str:
+        ft = (self.file_type or "").lower()
+        fn = (self.file_name or "").lower()
+        if ft.startswith("video/") or fn.endswith((".mp4", ".mov", ".m4v")) or (fn.endswith(".webm") and not ft.startswith("audio/") and not fn.startswith("sanitized_audio_")):
+            return "video"
+        if ft.startswith("audio/") or fn.endswith((".mp3", ".wav", ".ogg", ".m4a", ".aac")) or fn.startswith("sanitized_audio_"):
+            return "audio"
+        return "image"
+
+    @property
+    def stream_url(self) -> str:
+        return f"/api/v1/evidence/stream/{self.file_name}"
 
 
 class Case(Base):
@@ -168,7 +183,10 @@ class MediationSession(Base):
     
     # Joint Mediation Session
     conference_schedule = Column(DateTime, nullable=True)
-    session_outcome = Column(String(100), default="PENDING")  # PENDING, CONSENSUS_REACHED, PARTIAL_AGREEMENT, REFERRED_TO_DISCIPLINARY
+    venue = Column(String(200), default="UC Main Guidance Office - Room 204")
+    reminder_lead_hours = Column(String(50), default="24,2")
+    cancellation_reason = Column(Text, nullable=True)
+    session_outcome = Column(String(100), default="PENDING")  # PENDING, CONSENSUS_REACHED, INCOMPLETE_ADJOURNED, NO_CONSENSUS_ESCALATED
     facilitator_notes = Column(Text, nullable=True)
     agreement_terms = Column(Text, nullable=True)
     follow_up_date = Column(DateTime, nullable=True)
@@ -177,6 +195,7 @@ class MediationSession(Base):
 
     case_parent = relationship("Case", back_populates="mediation_sessions")
     counselor = relationship("User", back_populates="mediation_sessions")
+    notifications = relationship("ConferenceNotification", back_populates="mediation_session", cascade="all, delete-orphan")
 
 
 class BehavioralAgreement(Base):
@@ -233,9 +252,32 @@ class CaseMessage(Base):
 
     message_id = Column(Integer, primary_key=True, index=True)
     report_id = Column(Integer, ForeignKey("incident_reports.report_id"), nullable=False)
-    sender_type = Column(String(50), nullable=False)  # "STUDENT", "COUNSELOR"
+    sender_type = Column(String(50), nullable=False)  # "STUDENT", "COUNSELOR", "SYSTEM"
     sender_name = Column(String(100), default="Anonymous Student")
     message_text = Column(Text, nullable=False)
     created_at = Column(DateTime, default=utc_now)
 
     report = relationship("IncidentReport", back_populates="messages")
+
+
+class ConferenceNotification(Base):
+    __tablename__ = "conference_notifications"
+
+    notification_id = Column(Integer, primary_key=True, index=True)
+    recipient_role = Column(String(30), nullable=False, index=True)  # "STUDENT" | "COUNSELOR"
+    user_id = Column(Integer, ForeignKey("users.user_id"), nullable=True, index=True)
+    case_id = Column(Integer, ForeignKey("cases.case_id"), nullable=False, index=True)
+    report_id = Column(Integer, ForeignKey("incident_reports.report_id"), nullable=False, index=True)
+    anonymous_token = Column(String(30), nullable=False, index=True)
+    mediation_id = Column(Integer, ForeignKey("mediation_sessions.mediation_id"), nullable=True, index=True)
+    event_type = Column(String(40), nullable=False)  # "SCHEDULED" | "RESCHEDULED" | "CANCELLED" | "REMINDER_DAYS" | "REMINDER_HOURS"
+    title = Column(String(200), nullable=False)
+    message = Column(Text, nullable=False)
+    conference_schedule = Column(DateTime, nullable=True)
+    venue = Column(String(200), nullable=True)
+    lead_time_label = Column(String(60), nullable=True)
+    is_read = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=utc_now)
+
+    report = relationship("IncidentReport", back_populates="conference_notifications")
+    mediation_session = relationship("MediationSession", back_populates="notifications")

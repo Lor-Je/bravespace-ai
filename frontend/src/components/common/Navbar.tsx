@@ -3,9 +3,10 @@ import { UserRole, User } from '../../types';
 import { PersonaSwitcher } from './PersonaSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 import { BraveSpaceLogo } from './BraveSpaceLogo';
+import { NotificationBell } from './NotificationBell';
 import {
   ShieldCheck, Shield, FileText, Search, Users, Activity,
-  HeartHandshake, LogOut, LayoutDashboard, Lock, LogIn, ChevronRight, Sliders, Home
+  HeartHandshake, LogOut, LayoutDashboard, Lock, LogIn, ChevronRight, Sliders, Home, Calendar
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -30,19 +31,34 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
     <header className="sticky top-2 sm:top-3 z-40 w-full px-3 sm:px-6 lg:px-8 safe-pt transition-all duration-300">
-      <div className="max-w-7xl mx-auto rounded-2xl liquid-glass-nav px-3 sm:px-5">
-        <div className="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-4">
+      <div className="max-w-7xl mx-auto rounded-2xl liquid-glass-nav px-2.5 sm:px-5">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-4">
           
           {/* Official BraveSpace AI Brand Logo */}
           <div
             onClick={() => onNavigate(isStaffLoggedIn ? (currentRole === 'Admin' ? 'analytics' : 'cases') : 'home')}
             className="flex items-center cursor-pointer group shrink-0 transition-transform hover:scale-[1.02]"
           >
-            <BraveSpaceLogo
-              size={38}
-              showWordmark
-              subtitle="University of Cebu"
-            />
+            {isStaffLoggedIn ? (
+              <>
+                <span className="sm:hidden">
+                  <BraveSpaceLogo size={34} />
+                </span>
+                <span className="hidden sm:inline-flex">
+                  <BraveSpaceLogo
+                    size={38}
+                    showWordmark
+                    subtitle="University of Cebu"
+                  />
+                </span>
+              </>
+            ) : (
+              <BraveSpaceLogo
+                size={36}
+                showWordmark
+                subtitle="University of Cebu"
+              />
+            )}
           </div>
 
           {/* Clean Navigation Links based on Login State */}
@@ -109,6 +125,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
 
                 <button
+                  onClick={() => onNavigate('bookings')}
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
+                    activeView === 'bookings'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5 text-indigo-500" /> Bookings
+                </button>
+
+                <button
                   onClick={() => onNavigate('analytics')}
                   className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
                     activeView === 'analytics'
@@ -142,6 +169,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 text-sky-500" /> All Cases
+                </button>
+
+                <button
+                  onClick={() => onNavigate('bookings')}
+                  className={`px-3 py-1.5 rounded-md transition-all duration-150 active:scale-[0.98] flex items-center gap-1.5 ${
+                    activeView === 'bookings'
+                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Calendar className="w-3.5 h-3.5 text-indigo-500" /> Bookings
                 </button>
 
                 <button
@@ -181,7 +219,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Right Action: Theme Toggle + Staff Login vs Profile */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <ThemeToggle />
 
             {!isStaffLoggedIn ? (
@@ -219,6 +257,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             ) : (
               <>
+                <NotificationBell
+                  activeView={activeView}
+                  onOpenBookings={() => onNavigate('bookings')}
+                />
+
                 <PersonaSwitcher
                   currentRole={currentRole}
                   currentUser={currentUser}
@@ -227,7 +270,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                 <button
                   onClick={onLogout}
-                  className="px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium transition-colors flex items-center gap-1"
+                  className="px-2 sm:px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-medium transition-colors flex items-center gap-1 shrink-0"
                   title="Sign Out"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -277,14 +320,21 @@ export const Navbar: React.FC<NavbarProps> = ({
         <>
           <button
             onClick={() => onNavigate('cases')}
-            className={`flex flex-col items-center justify-center gap-0.5 min-w-[60px] py-1 rounded-xl transition-all ${activeView === 'cases' ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
+            className={`flex flex-col items-center justify-center gap-0.5 min-w-[52px] py-1 rounded-xl transition-all ${activeView === 'cases' ? 'text-sky-600 dark:text-sky-400 bg-sky-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
           >
             <LayoutDashboard className="w-4 h-4" />
             <span>Cases</span>
           </button>
           <button
+            onClick={() => onNavigate('bookings')}
+            className={`flex flex-col items-center justify-center gap-0.5 min-w-[52px] py-1 rounded-xl transition-all ${activeView === 'bookings' ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
+          >
+            <Calendar className="w-4 h-4" />
+            <span>Bookings</span>
+          </button>
+          <button
             onClick={() => onNavigate('analytics')}
-            className={`flex flex-col items-center justify-center gap-0.5 min-w-[60px] py-1 rounded-xl transition-all ${activeView === 'analytics' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
+            className={`flex flex-col items-center justify-center gap-0.5 min-w-[52px] py-1 rounded-xl transition-all ${activeView === 'analytics' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
           >
             <Activity className="w-4 h-4" />
             <span>Analytics</span>
@@ -293,14 +343,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <>
               <button
                 onClick={() => onNavigate('staff')}
-                className={`flex flex-col items-center justify-center gap-0.5 min-w-[60px] py-1 rounded-xl transition-all ${activeView === 'staff' ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
+                className={`flex flex-col items-center justify-center gap-0.5 min-w-[52px] py-1 rounded-xl transition-all ${activeView === 'staff' ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
               >
                 <Users className="w-4 h-4" />
                 <span>Roster</span>
               </button>
               <button
                 onClick={() => onNavigate('audit')}
-                className={`flex flex-col items-center justify-center gap-0.5 min-w-[60px] py-1 rounded-xl transition-all ${activeView === 'audit' ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
+                className={`flex flex-col items-center justify-center gap-0.5 min-w-[52px] py-1 rounded-xl transition-all ${activeView === 'audit' ? 'text-amber-600 dark:text-amber-400 bg-amber-500/10 font-bold' : 'text-slate-500 dark:text-slate-400'}`}
               >
                 <FileText className="w-4 h-4" />
                 <span>Audit</span>

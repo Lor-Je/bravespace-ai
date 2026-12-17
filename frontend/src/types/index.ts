@@ -63,7 +63,12 @@ export interface AITriage {
   threat_score: number;
   credibility_score?: number;
   authenticity_assessment?: string;
-  image_authenticity?: 'AUTHENTIC_CAPTURE' | 'SUSPECTED_INTERNET_STOCK' | 'FAKED_CHAT_GENERATOR' | 'NO_EVIDENCE_ATTACHED';
+  image_authenticity?:
+    | 'AUTHENTIC_CAPTURE'
+    | 'SUSPECTED_INTERNET_STOCK'
+    | 'FAKED_CHAT_GENERATOR'
+    | 'UNRELATED_OR_STAGED_MEDIA'
+    | 'NO_EVIDENCE_ATTACHED';
   web_forensics_notes?: string;
   sentiment_score: number;
   text_analysis?: string;
@@ -85,6 +90,8 @@ export interface Evidence {
   exif_stripped: boolean;
   metadata_summary?: string;
   uploaded_at: string;
+  media_kind?: 'image' | 'audio' | 'video';
+  stream_url?: string;
 }
 
 export interface CaseMessage {
@@ -106,11 +113,108 @@ export interface MediationSession {
   voluntary_consent: boolean;
   pre_conference_notes?: string;
   conference_schedule?: string;
-  session_outcome: 'PENDING' | 'CONSENSUS_REACHED' | 'PARTIAL_AGREEMENT' | 'REFERRED_TO_DISCIPLINARY';
+  venue?: string;
+  reminder_lead_hours?: string;
+  cancellation_reason?: string;
+  session_outcome:
+    | 'PENDING'
+    | 'CONSENSUS_REACHED'
+    | 'PARTIAL_AGREEMENT'
+    | 'INCOMPLETE_ADJOURNED'
+    | 'NO_CONSENSUS_ESCALATED'
+    | 'FAILED_ESCALATE'
+    | 'REFERRED_TO_DISCIPLINARY'
+    | string;
   facilitator_notes?: string;
   agreement_terms?: string;
   follow_up_date?: string;
-  status: 'SCHEDULED' | 'COMPLETED' | 'POSTPONED' | 'CANCELLED';
+  status: 'SCHEDULED' | 'COMPLETED' | 'POSTPONED' | 'CANCELLED' | string;
+}
+
+export interface ConferenceNotification {
+  notification_id: number;
+  recipient_role: 'STUDENT' | 'COUNSELOR' | string;
+  case_id: number;
+  report_id: number;
+  anonymous_token: string;
+  mediation_id?: number | null;
+  event_type: 'SCHEDULED' | 'RESCHEDULED' | 'CANCELLED' | 'REMINDER_DAYS' | 'REMINDER_HOURS' | string;
+  title: string;
+  message: string;
+  conference_schedule?: string | null;
+  venue?: string | null;
+  lead_time_label?: string | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface ConferenceNotificationsResponse {
+  unread_count: number;
+  notifications: ConferenceNotification[];
+}
+
+export interface BookingItem {
+  mediation_id: number;
+  case_id: number;
+  report_id: number;
+  anonymous_token: string;
+  case_title: string;
+  bullying_type: string;
+  educational_level: string;
+  counselor_id?: number | null;
+  counselor_name?: string | null;
+  conference_schedule: string;
+  venue: string;
+  status: string;
+  session_outcome: string;
+  reminder_lead_hours: string;
+  countdown_label: string;
+  urgency: 'HOURS' | 'DAYS' | 'UPCOMING' | 'PAST' | string;
+  facilitator_notes?: string | null;
+  cancellation_reason?: string | null;
+}
+
+export interface CalendarSlot {
+  time_24: string;
+  label: string;
+  iso_datetime: string;
+  is_vacant: boolean;
+  booking?: BookingItem | null;
+}
+
+export interface AvailableBookingCase {
+  case_id: number;
+  report_id: number;
+  anonymous_token: string;
+  title?: string;
+  bullying_type: string;
+  severity_level?: string;
+  educational_level: string;
+  case_status: string;
+  assigned_counselor_name?: string | null;
+  has_active_booking?: boolean;
+}
+
+export interface BookingCalendarResponse {
+  selected_date: string;
+  month: number;
+  year: number;
+  venues: string[];
+  booked_dates: Record<string, number>;
+  slots: CalendarSlot[];
+  upcoming_bookings: BookingItem[];
+  available_cases: AvailableBookingCase[];
+}
+
+export interface UpcomingConferenceSummary {
+  mediation_id?: number | null;
+  conference_schedule: string;
+  venue: string;
+  status: string;
+  countdown_label: string;
+  urgency: 'HOURS' | 'DAYS' | 'UPCOMING' | 'PAST' | string;
+  reminder_lead_hours?: string;
+  cancellation_reason?: string | null;
 }
 
 export interface BehavioralAgreement {
@@ -223,6 +327,9 @@ export interface PublicReportStatus {
   staff_commitment_notes?: string;
   csu_dispatched?: boolean;
   csu_dispatch_notes?: string;
+  // Conference booking & reminders
+  upcoming_conference?: UpcomingConferenceSummary | null;
+  notifications?: ConferenceNotification[];
 }
 
 export interface ComplianceReportPreview {
