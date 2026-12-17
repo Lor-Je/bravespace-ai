@@ -478,6 +478,12 @@ def analyze_incident_report(
     inventory_str = _summarize_media_inventory(media_counts)
     per_file_notes = forensics.get("per_file_notes") or []
     notes_joined = " ".join(per_file_notes).strip()
+    has_configured_key = bool((api_key or settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY", "")).strip())
+    offline_reason = (
+        "Cloud Vision/Video AI request timed out or temporarily unavailable"
+        if has_configured_key
+        else "no GEMINI_API_KEY configured"
+    )
 
     if media_counts["total"] > 0:
         if is_suspect_media:
@@ -492,25 +498,25 @@ def analyze_incident_report(
             container_detail = f" ({notes_joined})" if notes_joined else ""
             web_notes = (
                 f"Alignment: UNVERIFIED_OFFLINE | Valid container detected{container_detail}, "
-                "but Google Gemini Vision/Video AI is offline (no GEMINI_API_KEY configured). "
+                f"but Google Gemini Vision/Video AI is offline ({offline_reason}). "
                 "Actual visual/video content could not be inspected automatically — manual counselor playback is required."
             )
             image_summary = (
                 f"[Offline Container Check Only — Cloud Vision AI Offline] Inspected {inventory_str}. "
-                f"{notes_joined} Because Google Gemini Multimodal AI is currently offline (no API key configured), "
+                f"{notes_joined} Because Google Gemini Multimodal AI is currently offline ({offline_reason}), "
                 "the system could NOT watch the video or inspect visual content to verify whether it matches the written report. "
                 "Manual counselor playback is required before relying on credibility."
             )
     elif has_image_evidence:
         image_auth = "UNVERIFIED_OFFLINE"
         web_notes = (
-            "Alignment: UNVERIFIED_OFFLINE | Valid container detected, but Google Gemini Vision/Video AI is offline "
-            "(no GEMINI_API_KEY configured). Actual visual/video content could not be inspected automatically — "
+            f"Alignment: UNVERIFIED_OFFLINE | Valid container detected, but Google Gemini Vision/Video AI is offline "
+            f"({offline_reason}). Actual visual/video content could not be inspected automatically — "
             "manual counselor playback is required."
         )
         image_summary = (
             "[Offline Container Check Only — Cloud Vision AI Offline] Attached media recorded with EXIF stripped. "
-            "Because Google Gemini Multimodal AI is currently offline (no API key configured), the system could NOT "
+            f"Because Google Gemini Multimodal AI is currently offline ({offline_reason}), the system could NOT "
             "watch the video or inspect visual content to verify whether it matches the written report. "
             "Manual counselor playback is required before relying on credibility."
         )

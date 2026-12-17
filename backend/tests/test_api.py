@@ -29,7 +29,9 @@ def test_exif_metadata_stripping():
     assert summary["exif_stripped"] is True
     assert summary["gps_removed"] is True
 
-def test_ai_triage_engine():
+def test_ai_triage_engine(monkeypatch):
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     # Critical test
     crit_result = analyze_incident_report(
         description="Senior students threatened to beat me up and stab me with a knife after school.",
@@ -66,9 +68,12 @@ def test_ai_triage_engine():
     )
     assert "Cyberbullying" in cyber_result["categorization"]
 
-def test_anonymous_report_submission_and_token_lookup():
+def test_anonymous_report_submission_and_token_lookup(monkeypatch):
     from app.database.connection import SessionLocal
     from app.database.models import User, IncidentReport
+
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     # 1. Unauthenticated report submission must be rejected (401)
     payload = {

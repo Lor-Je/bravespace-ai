@@ -373,7 +373,7 @@ def update_system_settings(
     
     if settings_in.gemini_api_key is not None:
         settings.GEMINI_API_KEY = settings_in.gemini_api_key.strip()
-        settings.GEMINI_MODEL = settings_in.gemini_model or "gemini-flash-lite-latest"
+        settings.GEMINI_MODEL = settings_in.gemini_model or "gemini-3.8-flash"
         # Write to .env file for persistence across server restarts
         try:
             env_path = BASE_DIR / ".env"

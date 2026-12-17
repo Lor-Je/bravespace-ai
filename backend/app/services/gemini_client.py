@@ -36,11 +36,12 @@ RETIRED_MODELS = {
 }
 
 DEFAULT_LIVE_MODELS = [
-    "gemini-flash-lite-latest",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.5-flash",
     "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-3-flash-preview",
     "gemini-flash-latest",
+    "gemini-flash-lite-latest",
 ]
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -348,24 +349,30 @@ def generate_gemini_content(
 
         has_av = _parts_contain_av(parts)
         if timeout_sec is None:
-            effective_timeout = 40 if has_av else 14
+            effective_timeout = 90 if has_av else 24
         else:
-            effective_timeout = max(timeout_sec, 40) if has_av else timeout_sec
+            effective_timeout = max(timeout_sec, 90) if has_av else max(timeout_sec, 20)
 
-        generation_config: Dict[str, Any] = {
+        base_generation_config: Dict[str, Any] = {
             "temperature": temperature,
-            "maxOutputTokens": max_output_tokens,
+            "maxOutputTokens": max(max_output_tokens, 2048) if json_mode else max_output_tokens,
         }
         if json_mode:
-            generation_config["responseMimeType"] = "application/json"
-
-        payload: Dict[str, Any] = {
-            "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": generation_config,
-        }
+            base_generation_config["responseMimeType"] = "application/json"
+        if has_av:
+            base_generation_config["mediaResolution"] = "MEDIA_RESOLUTION_LOW"
 
         candidates = get_candidate_models()
         for model_name in candidates:
+            generation_config = dict(base_generation_config)
+            if "gemini-3" in model_name and "lite" not in model_name:
+                generation_config["thinkingConfig"] = {"thinkingLevel": "LOW"}
+
+            payload: Dict[str, Any] = {
+                "contents": [{"role": "user", "parts": parts}],
+                "generationConfig": generation_config,
+            }
+
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={key}"
             try:
                 resp = requests.post(url, json=payload, timeout=effective_timeout)
@@ -374,7 +381,11 @@ def generate_gemini_content(
                     cands = data.get("candidates") or []
                     if cands:
                         resp_parts = cands[0].get("content", {}).get("parts") or []
-                        text_chunks = [p.get("text", "") for p in resp_parts if isinstance(p, dict) and p.get("text")]
+                        text_chunks = [
+                            p.get("text", "")
+                            for p in resp_parts
+                            if isinstance(p, dict) and p.get("text") and not p.get("thought")
+                        ]
                         text = "\n".join(text_chunks).strip()
                         if text:
                             return text
