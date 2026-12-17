@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../../api/client';
 import { ConferenceNotification } from '../../types';
 import {
@@ -135,6 +135,26 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
     };
   }, [fetchNotifications, activeView]);
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
+
   const handleToggle = () => {
     const next = !isOpen;
     setIsOpen(next);
@@ -176,7 +196,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
   };
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={handleToggle}
@@ -197,12 +217,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       </button>
 
       {isOpen && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-black/10 backdrop-blur-[1px]"
-            onClick={() => setIsOpen(false)}
-          />
-          <div className="fixed sm:absolute right-3 sm:right-0 top-[4.5rem] sm:top-auto sm:mt-2 w-[calc(100vw-1.5rem)] sm:w-[24rem] max-w-md rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-700/75 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.72)] z-50 overflow-hidden animate-modal-pop">
+        <div className="fixed sm:absolute right-3 sm:right-0 top-[4.5rem] sm:top-auto sm:mt-2 w-[calc(100vw-1.5rem)] sm:w-[24rem] max-w-md rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/80 dark:border-slate-700/75 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] dark:shadow-[0_24px_60px_-12px_rgba(0,0,0,0.72)] z-50 overflow-hidden animate-modal-pop">
             {/* Popover Header */}
             <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-700/70 flex items-center justify-between gap-2 bg-slate-50/95 dark:bg-slate-950/80">
               <div className="flex items-center gap-2 min-w-0">
@@ -352,7 +367,6 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
               </button>
             </div>
           </div>
-        </>
       )}
     </div>
   );
