@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api/client';
-import { CaseDetail, CaseMessage } from '../../types';
+import { AITriage, CaseDetail, CaseMessage } from '../../types';
 import { SeverityBadge } from '../common/SeverityBadge';
 import { BraveSpaceLogo } from '../common/BraveSpaceLogo';
 import { PreConferenceForm } from './PreConferenceForm';
@@ -67,9 +67,118 @@ const getLegalDetails = (categorization: string = '') => {
   };
 };
 
-const cleanAiReasoning = (raw?: string) => {
-  if (!raw) return 'Evaluated under Philippine Anti-Bullying standards (RA 10627).';
+const cleanAiReasoning = (
+  raw?: string,
+  fallback = 'Evaluated under Philippine Anti-Bullying standards (RA 10627).'
+) => {
+  if (!raw) return fallback;
   return raw.replace(/^\[.*?\]\s*/, '').trim();
+};
+
+type EvidenceAlignmentCode =
+  | 'MEME_OR_TROLL_MEDIA'
+  | 'MISMATCH_CONTRADICTS'
+  | 'PARTIALLY_ALIGNED'
+  | 'UNVERIFIED_OFFLINE'
+  | 'ALIGNED_CORROBORATED'
+  | 'NO_EVIDENCE';
+
+type AlignmentTone = 'rose' | 'amber' | 'emerald' | 'slate';
+
+interface ParsedEvidenceAlignment {
+  code: EvidenceAlignmentCode;
+  label: string;
+  tone: AlignmentTone;
+  cleanForensicsNotes: string;
+}
+
+const ALIGNMENT_META: Record<EvidenceAlignmentCode, { label: string; tone: AlignmentTone }> = {
+  MEME_OR_TROLL_MEDIA: {
+    label: 'Meme / Prank Media — Likely False',
+    tone: 'rose',
+  },
+  MISMATCH_CONTRADICTS: {
+    label: 'Contradicts Written Report',
+    tone: 'rose',
+  },
+  PARTIALLY_ALIGNED: {
+    label: 'Partially Aligned — Verify Details',
+    tone: 'amber',
+  },
+  UNVERIFIED_OFFLINE: {
+    label: 'Cloud Vision AI Offline — Manual Review Needed',
+    tone: 'amber',
+  },
+  ALIGNED_CORROBORATED: {
+    label: 'Evidence Aligns with Report',
+    tone: 'emerald',
+  },
+  NO_EVIDENCE: {
+    label: 'Text-Only Narrative',
+    tone: 'slate',
+  },
+};
+
+const VALID_ALIGNMENT_CODES = new Set<EvidenceAlignmentCode>([
+  'MEME_OR_TROLL_MEDIA',
+  'MISMATCH_CONTRADICTS',
+  'PARTIALLY_ALIGNED',
+  'UNVERIFIED_OFFLINE',
+  'ALIGNED_CORROBORATED',
+  'NO_EVIDENCE',
+]);
+
+const parseEvidenceAlignment = (triage?: AITriage | null): ParsedEvidenceAlignment => {
+  const rawNotes = (triage?.web_forensics_notes || '').trim();
+  const rawAnalysis = (triage?.image_analysis || '').trim();
+  const analysisLower = rawAnalysis.toLowerCase();
+  const auth = triage?.image_authenticity;
+
+  let extractedCode: EvidenceAlignmentCode | null = null;
+  let cleanForensicsNotes = rawNotes;
+
+  const prefixMatch = rawNotes.match(/^Alignment:\s*([A-Z0-9_]+)\s*(?:\|\s*([\s\S]*))?$/i);
+  if (prefixMatch) {
+    const candidate = prefixMatch[1].toUpperCase() as EvidenceAlignmentCode;
+    if (VALID_ALIGNMENT_CODES.has(candidate)) {
+      extractedCode = candidate;
+    }
+    cleanForensicsNotes = (prefixMatch[2] || '').trim();
+  }
+
+  let code: EvidenceAlignmentCode;
+  if (extractedCode) {
+    code = extractedCode;
+  } else if (
+    auth === 'UNVERIFIED_OFFLINE' ||
+    analysisLower.includes('offline container check') ||
+    analysisLower.includes('cloud vision ai offline')
+  ) {
+    code = 'UNVERIFIED_OFFLINE';
+  } else if (auth === 'UNRELATED_OR_STAGED_MEDIA') {
+    code = /(meme|troll|prank|brainrot|shitpost|parody)/i.test(rawAnalysis)
+      ? 'MEME_OR_TROLL_MEDIA'
+      : 'MISMATCH_CONTRADICTS';
+  } else if (auth === 'SUSPECTED_INTERNET_STOCK' || auth === 'FAKED_CHAT_GENERATOR') {
+    code = 'MISMATCH_CONTRADICTS';
+  } else if (auth === 'AUTHENTIC_CAPTURE') {
+    if (rawAnalysis.includes('[Gemini')) {
+      code = 'ALIGNED_CORROBORATED';
+    } else if (analysisLower.includes('offline') || analysisLower.includes('container')) {
+      code = 'UNVERIFIED_OFFLINE';
+    } else {
+      code = 'ALIGNED_CORROBORATED';
+    }
+  } else {
+    code = 'NO_EVIDENCE';
+  }
+
+  return {
+    code,
+    label: ALIGNMENT_META[code].label,
+    tone: ALIGNMENT_META[code].tone,
+    cleanForensicsNotes,
+  };
 };
 
 type EvidenceMediaKind = 'image' | 'video' | 'audio';
@@ -313,8 +422,13 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
     if (!caseData) return;
     setGeneratingPdf(true);
     try {
-      const isOsa = caseData.routed_department?.toLowerCase().includes('college') ||
-                    caseData.routed_department?.toLowerCase().includes('osa');
+      const routedDeptForPdf =
+        caseData.triage?.routed_department ||
+        caseData.routed_department ||
+        caseData.educational_level;
+      const isOsa =
+        routedDeptForPdf?.toLowerCase().includes('college') ||
+        routedDeptForPdf?.toLowerCase().includes('osa');
       const res = await api.generateCompliancePDF({
         case_id: caseId,
         school_id: caseData.school_id,
@@ -390,11 +504,27 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
   const imageEvidences = allEvidences.filter((ev) => detectEvidenceMediaKind(ev) === 'image');
   const videoEvidences = allEvidences.filter((ev) => detectEvidenceMediaKind(ev) === 'video');
   const audioEvidences = allEvidences.filter((ev) => detectEvidenceMediaKind(ev) === 'audio');
+  const routedDept =
+    caseData?.triage?.routed_department ||
+    caseData?.routed_department ||
+    caseData?.educational_level;
   const mediaAuthenticity = caseData?.triage?.image_authenticity;
+  const evidenceAlignment = parseEvidenceAlignment(caseData?.triage);
   const isUnrelatedOrStaged = mediaAuthenticity === 'UNRELATED_OR_STAGED_MEDIA';
   const isSuspectedStock = mediaAuthenticity === 'SUSPECTED_INTERNET_STOCK';
   const isFakedChat = mediaAuthenticity === 'FAKED_CHAT_GENERATOR';
-  const isMediaFlagged = isUnrelatedOrStaged || isSuspectedStock || isFakedChat;
+  const isAlignmentMismatch =
+    evidenceAlignment.code === 'MEME_OR_TROLL_MEDIA' ||
+    evidenceAlignment.code === 'MISMATCH_CONTRADICTS';
+  const isUnverifiedOffline =
+    !isAlignmentMismatch &&
+    (mediaAuthenticity === 'UNVERIFIED_OFFLINE' ||
+      evidenceAlignment.code === 'UNVERIFIED_OFFLINE');
+  const isMediaFlagged =
+    isUnrelatedOrStaged || isSuspectedStock || isFakedChat || isAlignmentMismatch;
+  const cleanMediaVerdict = caseData?.triage?.image_analysis
+    ? cleanAiReasoning(caseData.triage.image_analysis, '')
+    : '';
 
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2.5 sm:p-5 bg-slate-950/60 backdrop-blur-lg animate-backdrop overflow-y-auto">
@@ -642,7 +772,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           {caseData.bullying_type} • {caseData.location || 'Campus'}
                         </span>
                         <span className="px-2.5 py-1 rounded-full neu-pill text-sky-700 dark:text-sky-300">
-                          {caseData.routed_department === 'K12_BasicEd' ? 'DepEd K-12 CPC' : 'College OSA'}
+                          {routedDept === 'K12_BasicEd' ? 'DepEd K-12 CPC' : 'College OSA'}
                         </span>
                         <span className="px-2.5 py-1 rounded-full neu-pill font-mono text-slate-800 dark:text-slate-200">
                           Threat: {threatValue}/100
@@ -656,80 +786,125 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         }`}>
                           Credibility: {caseData.triage?.credibility_score ?? 85}%
                         </span>
-                        {isUnrelatedOrStaged && (
+                        {isMediaFlagged ? (
                           <span className="px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-400/50 text-rose-700 dark:text-rose-300 font-bold">
-                            ⚠ Unrelated / Staged Media
+                            ⚠ Contradicts Report / Meme Media
                           </span>
-                        )}
+                        ) : isUnverifiedOffline ? (
+                          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-800 dark:text-amber-300 font-bold">
+                            ⚠ Cloud AI Offline — Manual Review
+                          </span>
+                        ) : evidenceAlignment.code === 'PARTIALLY_ALIGNED' ? (
+                          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-800 dark:text-amber-300 font-bold">
+                            ⚠ Partially Aligned — Verify Details
+                          </span>
+                        ) : evidenceAlignment.code === 'ALIGNED_CORROBORATED' ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-700 dark:text-emerald-300 font-bold">
+                            ✓ Evidence Aligns with Report
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   )}
 
-                  {/* Multimodal Forensics Alert Banner if Stock, Faked, or Unrelated/Staged Media Suspected */}
+                  {/* AI Visual/Video Verdict Callout (Evidence Mismatch / Fake Media) */}
                   {caseData.triage && isMediaFlagged && (
-                    <div
-                      className={`p-4 rounded-2xl liquid-glass text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in ${
-                        isUnrelatedOrStaged
-                          ? 'border-rose-400/65 dark:border-rose-500/55 text-rose-900 dark:text-rose-200'
-                          : 'border-amber-400/60 text-amber-900 dark:text-amber-200'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <AlertTriangle
-                          className={`w-5 h-5 shrink-0 mt-0.5 ${
-                            isUnrelatedOrStaged
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                          }`}
-                        />
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-xs sm:text-sm">
-                              {isUnrelatedOrStaged
-                                ? 'Unrelated / Staged Media Flagged'
-                                : isSuspectedStock
-                                ? 'Suspected Internet / Stock Photo'
-                                : 'Suspected Spoofed Chat Generator'}
-                            </span>
-                            <span
-                              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
-                                isUnrelatedOrStaged
-                                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/45'
-                                  : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400/45'
-                              }`}
-                            >
-                              {isUnrelatedOrStaged
-                                ? 'Unrelated / Staged Media'
-                                : isSuspectedStock
-                                ? 'Suspected Stock Photo'
-                                : 'Fake Chat Artifacts'}
+                    <div className="p-4 sm:p-5 rounded-3xl liquid-glass border-rose-400/65 dark:border-rose-500/55 text-rose-950 dark:text-rose-100 text-xs space-y-3 animate-fade-in">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-xl bg-rose-500/15 border border-rose-400/40 flex items-center justify-center shrink-0 mt-0.5">
+                            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                          </div>
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-extrabold text-xs sm:text-sm text-rose-900 dark:text-rose-100">
+                                AI Visual/Video Verdict — Evidence Mismatch / Fake Media
+                              </span>
+                              <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/45">
+                                {evidenceAlignment.label}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 block">
+                              What the AI saw / heard in the attached media:
                             </span>
                           </div>
-                          <p className="text-[11px] opacity-90 leading-relaxed">
-                            {caseData.triage.web_forensics_notes ||
-                              (isUnrelatedOrStaged
-                                ? 'Multimodal AI detected attached media that appears unrelated, blank, corrupted, or staged relative to the written report. Review media evidence before escalating.'
-                                : 'Verify image origin with Google Lens before taking action.')}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                          {imageEvidences.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const firstImg = imageEvidences[0];
+                                const cleanName = getCleanEvidenceName(firstImg);
+                                handleReverseImageSearch(`/uploads/${cleanName}`);
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs btn-tactile flex items-center gap-1.5 shadow-sm whitespace-nowrap"
+                            >
+                              <Search className="w-3.5 h-3.5" /> Google Lens
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('analysis')}
+                            className="px-3 py-1.5 rounded-xl neu-pill text-rose-700 dark:text-rose-300 font-bold text-xs btn-tactile whitespace-nowrap"
+                          >
+                            Full Verdict
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="p-3.5 rounded-2xl bg-rose-500/10 dark:bg-rose-950/45 border border-rose-400/35 text-xs sm:text-[13px] text-rose-950 dark:text-rose-100 leading-relaxed font-medium">
+                        {cleanMediaVerdict ||
+                          (isSuspectedStock
+                            ? 'Attached photo shows indicators of internet or stock imagery rather than an original campus capture. Verify origin before escalating.'
+                            : isFakedChat
+                            ? 'Attached screenshot shows artifacts consistent with a spoofed chat generator rather than a genuine conversation capture.'
+                            : 'Attached media appears unrelated, meme/prank content, or contradicts the written incident report. Review attached evidence carefully before escalating.')}
+                      </div>
+
+                      {evidenceAlignment.cleanForensicsNotes && (
+                        <p className="text-[11px] text-rose-800/90 dark:text-rose-200/90 leading-relaxed">
+                          <span className="font-bold mr-1">Forensics Notes:</span>
+                          {evidenceAlignment.cleanForensicsNotes}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Honest Offline Cloud Vision / Video AI Banner */}
+                  {caseData.triage && isUnverifiedOffline && (
+                    <div className="p-4 rounded-3xl liquid-glass border-amber-400/60 dark:border-amber-500/50 text-amber-950 dark:text-amber-100 text-xs flex flex-col sm:flex-row sm:items-start justify-between gap-3 animate-fade-in">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center shrink-0 mt-0.5">
+                          <Info className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-extrabold text-xs sm:text-sm text-amber-900 dark:text-amber-100">
+                              Cloud Vision / Video AI Offline — Manual Media Review Required
+                            </span>
+                            <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/45">
+                              Container Check Only
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 leading-relaxed">
+                            Only local file container checks ran — no cloud visual, video, or audio AI inspection was performed on the attached media. Please inspect the media manually below before making a determination.
+                          </p>
+                          <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
+                            <span className="font-bold">Tip:</span> Configure a{' '}
+                            <span className="font-bold">Google Gemini API Key</span> in{' '}
+                            <span className="font-semibold">Admin → System Settings</span> (or Render Environment) to enable automatic video, audio &amp; image inspection.
                           </p>
                         </div>
                       </div>
-                      {imageEvidences.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const firstImg = imageEvidences[0];
-                            const cleanName = getCleanEvidenceName(firstImg);
-                            handleReverseImageSearch(`/uploads/${cleanName}`);
-                          }}
-                          className={`px-3.5 py-1.5 rounded-xl text-white font-bold text-xs shrink-0 btn-tactile flex items-center gap-1.5 shadow-sm whitespace-nowrap self-start sm:self-center ${
-                            isUnrelatedOrStaged
-                              ? 'bg-rose-600 hover:bg-rose-500'
-                              : 'bg-amber-600 hover:bg-amber-500'
-                          }`}
-                        >
-                          <Search className="w-3.5 h-3.5" /> Google Lens
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('analysis')}
+                        className="px-3 py-1.5 rounded-xl neu-pill text-amber-800 dark:text-amber-300 font-bold text-xs shrink-0 btn-tactile self-start sm:self-center whitespace-nowrap"
+                      >
+                        Re-Analyze
+                      </button>
                     </div>
                   )}
 
@@ -998,7 +1173,7 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               />
                             </div>
                             <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                              {caseData.triage.severity_level} Risk • {caseData.triage.routed_department === 'K12_BasicEd' ? 'K-12 CPC' : 'College OSA'}
+                              {caseData.triage.severity_level} Risk • {routedDept === 'K12_BasicEd' ? 'DepEd K-12 CPC' : 'College OSA'}
                             </span>
                           </div>
 
@@ -1040,25 +1215,31 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                           </div>
                         </div>
 
-                        {/* Unrelated / Staged Media OR Low Credibility Quick Dismiss Strip */}
-                        {(isUnrelatedOrStaged || cred < 50) && (
+                        {/* Evidence Mismatch / Meme Media OR Low Credibility Quick Dismiss Strip */}
+                        {(isMediaFlagged || cred < 50) && (
                           <div className="p-4 rounded-2xl liquid-glass border-rose-400/65 dark:border-rose-500/55 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="flex items-start gap-2.5 text-rose-900 dark:text-rose-200">
                               <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
                               <div className="space-y-1">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <strong>
-                                    {isUnrelatedOrStaged ? 'Unrelated / Staged Media Flag:' : 'Low Credibility Flag:'}
+                                    {isAlignmentMismatch
+                                      ? 'AI Visual/Video Mismatch Flag:'
+                                      : isUnrelatedOrStaged
+                                      ? 'Unrelated / Staged Media Flag:'
+                                      : isMediaFlagged
+                                      ? 'Media Authenticity Flag:'
+                                      : 'Low Credibility Flag:'}
                                   </strong>
-                                  {isUnrelatedOrStaged && (
+                                  {isMediaFlagged && (
                                     <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/45">
-                                      Unrelated / Staged Media
+                                      {evidenceAlignment.label}
                                     </span>
                                   )}
                                 </div>
                                 <span className="block text-[11px] opacity-90">
-                                  {isUnrelatedOrStaged
-                                    ? 'Attached image, video, or audio appears unrelated, corrupted, or staged against the report narrative. Verify carefully or dismiss safely.'
+                                  {isMediaFlagged
+                                    ? 'Attached image, video, or audio appears to be meme/prank media, unrelated, or contradicts the report narrative. Verify carefully or dismiss safely.'
                                     : 'Likely prank, sparse, or unverified submission. Review or dismiss safely.'}
                                 </span>
                               </div>
@@ -1078,10 +1259,12 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                         {/* 2. Multimodal Media Analysis (Image, Video & Audio) & Forensics Card */}
                         <div
                           className={`p-5 rounded-3xl liquid-glass space-y-3.5 ${
-                            isUnrelatedOrStaged
+                            isUnrelatedOrStaged || isAlignmentMismatch
                               ? 'border-rose-400/60 dark:border-rose-500/50'
-                              : isSuspectedStock || isFakedChat
+                              : isUnverifiedOffline || isSuspectedStock || isFakedChat || evidenceAlignment.code === 'PARTIALLY_ALIGNED'
                               ? 'border-amber-400/55 dark:border-amber-500/45'
+                              : evidenceAlignment.code === 'ALIGNED_CORROBORATED'
+                              ? 'border-emerald-400/50 dark:border-emerald-500/40'
                               : 'border-sky-400/40 dark:border-sky-500/35'
                           }`}
                         >
@@ -1090,9 +1273,9 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               <Eye className="w-4 h-4 text-sky-500 shrink-0" />
                               Multimodal Media Analysis (Image, Video &amp; Audio)
                             </span>
-                            {mediaAuthenticity === 'AUTHENTIC_CAPTURE' ? (
-                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/45 self-start sm:self-center">
-                                ✓ Authentic Capture
+                            {isAlignmentMismatch ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/50 self-start sm:self-center">
+                                ⚠ Meme / Contradicts Report
                               </span>
                             ) : isUnrelatedOrStaged ? (
                               <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/50 self-start sm:self-center">
@@ -1105,6 +1288,18 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             ) : isFakedChat ? (
                               <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/45 self-start sm:self-center">
                                 ⚠ Fake Chat Artifacts
+                              </span>
+                            ) : isUnverifiedOffline ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/50 self-start sm:self-center">
+                                ⚠ Cloud AI Offline • Manual Review
+                              </span>
+                            ) : evidenceAlignment.code === 'PARTIALLY_ALIGNED' ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/45 self-start sm:self-center">
+                                ⚠ Partially Aligned • Verify Details
+                              </span>
+                            ) : mediaAuthenticity === 'AUTHENTIC_CAPTURE' || evidenceAlignment.code === 'ALIGNED_CORROBORATED' ? (
+                              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/45 self-start sm:self-center">
+                                ✓ Authentic Capture
                               </span>
                             ) : allEvidences.length > 0 ? (
                               <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/45 self-start sm:self-center">
@@ -1145,20 +1340,63 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                             )}
                           </div>
 
-                          {/* AI Findings & Forensics Notes */}
-                          <div className="p-3.5 rounded-2xl neu-inset space-y-2 text-xs">
-                            <p className="text-slate-800 dark:text-slate-100 leading-relaxed font-medium">
-                              {caseData.triage.image_analysis ||
+                          {/* What the AI Saw / Heard & Report Alignment Verdict */}
+                          <div
+                            className={`p-3.5 sm:p-4 rounded-2xl space-y-2.5 text-xs ${
+                              isMediaFlagged
+                                ? 'bg-rose-500/10 dark:bg-rose-950/40 border border-rose-400/45'
+                                : isUnverifiedOffline
+                                ? 'bg-amber-500/10 dark:bg-amber-950/35 border border-amber-400/40'
+                                : 'neu-inset'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span
+                                className={`text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
+                                  isMediaFlagged
+                                    ? 'text-rose-700 dark:text-rose-300'
+                                    : isUnverifiedOffline
+                                    ? 'text-amber-800 dark:text-amber-300'
+                                    : 'text-slate-700 dark:text-slate-200'
+                                }`}
+                              >
+                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                What the AI Saw / Heard &amp; Report Alignment Verdict
+                              </span>
+                              <span
+                                className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                                  evidenceAlignment.tone === 'rose'
+                                    ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/50'
+                                    : evidenceAlignment.tone === 'amber'
+                                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-400/50'
+                                    : evidenceAlignment.tone === 'emerald'
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/50'
+                                    : 'neu-pill text-slate-600 dark:text-slate-300 border-transparent'
+                                }`}
+                              >
+                                {evidenceAlignment.label}
+                              </span>
+                            </div>
+
+                            <p className="text-xs sm:text-[13px] text-slate-900 dark:text-slate-100 leading-relaxed font-semibold">
+                              {cleanMediaVerdict ||
                                 (allEvidences.length > 0
                                   ? 'Attached media is ready for inspection. Click "Re-Analyze Text & Media" above to refresh multimodal findings.'
                                   : 'No photo, video, or audio attachments were uploaded with this incident report.')}
                             </p>
-                            {caseData.triage.web_forensics_notes && (
+
+                            {isUnverifiedOffline && (
+                              <div className="p-2.5 rounded-xl bg-amber-500/10 dark:bg-amber-900/25 border border-amber-400/35 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+                                <span className="font-bold">Cloud Vision / Video AI Offline:</span> Only local container validation ran. Configure a <span className="font-bold">Google Gemini API Key</span> in <span className="font-semibold">Admin → System Settings</span> (or Render Environment) and click <span className="font-semibold">Re-Analyze Text &amp; Media</span> for automatic visual &amp; video watching.
+                              </div>
+                            )}
+
+                            {evidenceAlignment.cleanForensicsNotes && (
                               <div className="pt-2 border-t border-slate-200/70 dark:border-white/10 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                 <span className="font-bold text-slate-800 dark:text-slate-200 mr-1.5">
                                   Media Forensics:
                                 </span>
-                                {caseData.triage.web_forensics_notes}
+                                {evidenceAlignment.cleanForensicsNotes}
                               </div>
                             )}
                           </div>
@@ -1177,6 +1415,8 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                 {isMediaFlagged
                                   ? `Flagged media held threat corroboration boost — counselor verification advised before escalation (${caseData.triage.severity_level} Risk).`
+                                  : isUnverifiedOffline
+                                  ? `Cloud Vision AI offline — Threat Index derived from written narrative only (${caseData.triage.severity_level} Risk). Manual media review required.`
                                   : inspectedModalities.length > 0
                                   ? `Corroborated via ${inspectedModalities.join(', ')} alongside text narrative to calibrate ${caseData.triage.severity_level} Threat Index.`
                                   : `Derived directly from incident narrative severity signals (${caseData.triage.severity_level} Risk).`}
@@ -1203,12 +1443,16 @@ export const CaseDetailModal: React.FC<CaseDetailModalProps> = ({
                               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                                 {isMediaFlagged
                                   ? `Credibility penalized to ${cred}% (${caseData.triage.authenticity_assessment || 'Suspected False / Malicious'}) due to ${
-                                      isUnrelatedOrStaged
-                                        ? 'unrelated or staged media'
+                                      evidenceAlignment.code === 'MEME_OR_TROLL_MEDIA'
+                                        ? 'meme or prank media contradicting the report'
+                                        : isAlignmentMismatch || isUnrelatedOrStaged
+                                        ? 'unrelated, staged, or contradicting media'
                                         : isSuspectedStock
                                         ? 'suspected stock imagery'
                                         : 'spoofed chat artifacts'
                                     }.`
+                                  : isUnverifiedOffline
+                                  ? `Cloud Vision AI offline — container check passed, but visual/video content was not AI-inspected. Manually verify attached media (${cred}%).`
                                   : inspectedModalities.length > 0
                                   ? `Verified ${inspectedModalities.join(', ')} corroborated report details → ${cred}% (${caseData.triage.authenticity_assessment || 'High Reliability'}).`
                                   : `Scored from narrative consistency and contextual specificity → ${cred}%.`}

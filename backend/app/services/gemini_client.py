@@ -9,11 +9,21 @@ guaranteed cleanup in finally).
 import base64
 import io
 import os
+import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 from PIL import Image
 from app.core.config import settings
+
+
+def _sanitize_error_text(err: Any, api_key: Optional[str] = None) -> str:
+    """Redacts any API key tokens before writing diagnostic notices to logs."""
+    text = str(err or "")
+    if api_key:
+        text = text.replace(api_key, "[REDACTED]")
+    text = re.sub(r"([?&]key=)[^&\s'\"]+", r"\1[REDACTED]", text)
+    return text
 
 RETIRED_MODELS = {
     "gemini-1.5-flash",
@@ -157,7 +167,7 @@ def _delete_gemini_file(file_name: str, api_key: str) -> None:
     try:
         requests.delete(url, timeout=10)
     except Exception as err:
-        print(f"[Gemini Files API Cleanup Notice]: {err}")
+        print(f"[Gemini Files API Cleanup Notice]: {_sanitize_error_text(err, api_key)}")
 
 
 def _upload_gemini_file(
@@ -225,7 +235,7 @@ def _upload_gemini_file(
             file_name,
         )
     except Exception as err:
-        print(f"[Gemini Files API Error]: {err}")
+        print(f"[Gemini Files API Error]: {_sanitize_error_text(err, api_key)}")
         if file_name:
             _delete_gemini_file(file_name, api_key)
         return None
@@ -338,9 +348,9 @@ def generate_gemini_content(
 
         has_av = _parts_contain_av(parts)
         if timeout_sec is None:
-            effective_timeout = 32 if has_av else 14
+            effective_timeout = 40 if has_av else 14
         else:
-            effective_timeout = max(timeout_sec, 32) if has_av else timeout_sec
+            effective_timeout = max(timeout_sec, 40) if has_av else timeout_sec
 
         generation_config: Dict[str, Any] = {
             "temperature": temperature,
@@ -374,9 +384,9 @@ def generate_gemini_content(
                         err_msg = resp.json().get("error", {}).get("message", resp.text[:160])
                     except Exception:
                         err_msg = resp.text[:160]
-                    print(f"[Gemini '{model_name}' HTTP {resp.status_code}]: {err_msg}")
+                    print(f"[Gemini '{model_name}' HTTP {resp.status_code}]: {_sanitize_error_text(err_msg, key)}")
             except Exception as err:
-                print(f"[Gemini '{model_name}' Request Notice]: {err}")
+                print(f"[Gemini '{model_name}' Request Notice]: {_sanitize_error_text(err, key)}")
 
         return None
     finally:

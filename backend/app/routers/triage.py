@@ -1,7 +1,8 @@
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
-from app.database.models import IncidentReport, AITriage, User
+from app.database.models import IncidentReport, AITriage, Case, User
 from app.services.ai_triage import analyze_incident_report
 from app.routers.auth import get_current_user
 from app.services.audit_service import log_audit_event
@@ -43,11 +44,12 @@ def rerun_triage_analysis(
         triage = AITriage(report_id=report.report_id)
         db.add(triage)
 
+    default_img_auth = "UNVERIFIED_OFFLINE" if has_media else "NO_EVIDENCE_ATTACHED"
     triage.severity_level = triage_result["severity_level"]
     triage.threat_score = triage_result["threat_score"]
-    triage.credibility_score = triage_result.get("credibility_score", 85)
-    triage.authenticity_assessment = triage_result.get("authenticity_assessment", "High Reliability")
-    triage.image_authenticity = triage_result.get("image_authenticity", "AUTHENTIC_CAPTURE")
+    triage.credibility_score = triage_result.get("credibility_score", 62 if has_media else 85)
+    triage.authenticity_assessment = triage_result.get("authenticity_assessment", "Needs Verification" if has_media else "High Reliability")
+    triage.image_authenticity = triage_result.get("image_authenticity", default_img_auth)
     triage.web_forensics_notes = triage_result.get("web_forensics_notes")
     triage.sentiment_score = triage_result["sentiment_score"]
     triage.text_analysis = triage_result["text_analysis"]
@@ -58,8 +60,26 @@ def rerun_triage_analysis(
     triage.reasoning = triage_result["reasoning"]
     triage.recommended_actions = triage_result["recommended_actions"]
 
+    # Auto-quarantine if multimodal re-analysis exposes low credibility or fake/meme/staged media
+    case = report.case_file or db.query(Case).filter(Case.report_id == report.report_id).first()
+    should_quarantine = (
+        (triage.credibility_score < 30)
+        or (triage.image_authenticity in ("SUSPECTED_INTERNET_STOCK", "FAKED_CHAT_GENERATOR", "UNRELATED_OR_STAGED_MEDIA"))
+    )
+    if case and should_quarantine and (case.case_status or "").upper() not in ("CLOSED", "DISMISSED"):
+        case.case_status = "QUARANTINED"
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        quarantine_note = (
+            f"[{ts}] [AI Multimodal Re-Analysis Quarantine]: Automatically quarantined after multimodal re-analysis "
+            f"(Credibility: {triage.credibility_score}/100, Verdict: {triage.authenticity_assessment}, "
+            f"Media: {triage.image_authenticity})."
+        )
+        case.case_notes = f"{case.case_notes}\n{quarantine_note}".strip() if case.case_notes else quarantine_note
+
     db.commit()
     db.refresh(triage)
+    if case:
+        db.refresh(case)
 
     media_analyzed = triage_result.get("media_analyzed") or {
         "image": 0,
@@ -79,6 +99,7 @@ def rerun_triage_analysis(
         details=(
             f"Re-analyzed Report #{report_id} ({media_analyzed.get('total', 0)} media file(s)). "
             f"New threat score: {triage.threat_score}/100, credibility: {triage.credibility_score}/100"
+            + (f", case_status: {case.case_status}" if case else "")
         ),
     )
 
@@ -95,6 +116,8 @@ def rerun_triage_analysis(
         "recommended_actions": triage.recommended_actions,
         "categorization": triage.categorization,
         "confidence_score": triage.confidence_score,
+        "routed_department": triage.routed_department,
+        "case_status": case.case_status if case else None,
         "reasoning": triage.reasoning,
         "media_analyzed": media_analyzed,
     }

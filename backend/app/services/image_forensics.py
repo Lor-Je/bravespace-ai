@@ -133,6 +133,7 @@ def _inspect_single_image(image_path: str) -> Dict[str, Any]:
                 "status": "UNRELATED_OR_STAGED_MEDIA",
                 "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
                 "is_stock_suspect": True,
+                "container_valid": False,
                 "resolution": f"{w}x{h}",
                 "web_forensics_notes": (
                     f"Image ({w}x{h}, {img_format}) is blank or nearly uniform single-color "
@@ -148,6 +149,7 @@ def _inspect_single_image(image_path: str) -> Dict[str, Any]:
                 "status": "SUSPECTED_INTERNET_STOCK",
                 "image_authenticity": "SUSPECTED_INTERNET_STOCK",
                 "is_stock_suspect": True,
+                "container_valid": False,
                 "resolution": f"{w}x{h}",
                 "web_forensics_notes": (
                     f"Image dimensions ({w}x{h}, {img_format}) match common online stock/preview dimensions. "
@@ -159,10 +161,11 @@ def _inspect_single_image(image_path: str) -> Dict[str, Any]:
             "status": "AUTHENTIC_CAPTURE",
             "image_authenticity": "AUTHENTIC_CAPTURE",
             "is_stock_suspect": False,
+            "container_valid": True,
             "resolution": f"{w}x{h}",
             "web_forensics_notes": (
-                f"Resolution ({w}x{h}, {img_format}) and native aspect ratio are consistent with "
-                "an authentic mobile device camera capture or uncompressed smartphone screenshot."
+                f"Valid {img_format} image container ({w}x{h}) passed local dimension & pixel integrity check "
+                "(visual content verification requires Cloud Vision AI or counselor review)."
             ),
         }
     except Exception as err:
@@ -170,6 +173,7 @@ def _inspect_single_image(image_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": f"Corrupted or unreadable image container detected ({str(err)}).",
         }
 
@@ -187,6 +191,7 @@ def _inspect_single_video(video_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": (
                 f"Corrupted or tiny {fmt_label} video file ({file_size} bytes < 512 bytes) — "
                 "flagged as spoofed/invalid media attachment."
@@ -201,6 +206,7 @@ def _inspect_single_video(video_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": f"Unable to read {fmt_label} video header ({err}).",
         }
 
@@ -215,6 +221,7 @@ def _inspect_single_video(video_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": (
                 f"Invalid {fmt_label} container magic bytes ({_format_size(file_size)}) — "
                 "file appears corrupted or spoofed with a mismatched video extension."
@@ -226,18 +233,19 @@ def _inspect_single_video(video_path: str) -> Dict[str, Any]:
     if duration_sec is not None:
         note = (
             f"Valid {fmt_label} video container ({duration_sec:.1f}s, {size_str}) "
-            "verified for multimodal playback & threat review."
+            "passed container integrity check."
         )
     else:
         note = (
             f"Valid {fmt_label} video container ({size_str}) "
-            "verified for multimodal playback & threat review."
+            "passed container integrity check."
         )
 
     return {
         "status": "AUTHENTIC_CAPTURE",
         "image_authenticity": "AUTHENTIC_CAPTURE",
         "is_stock_suspect": False,
+        "container_valid": True,
         "duration_sec": duration_sec,
         "web_forensics_notes": note,
     }
@@ -256,6 +264,7 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": (
                 f"Empty or corrupted {fmt_label} audio file ({file_size} bytes < 200 bytes) — "
                 "flagged as invalid or staged media attachment."
@@ -270,6 +279,7 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": f"Unable to read {fmt_label} audio header ({err}).",
         }
 
@@ -281,6 +291,7 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
                 "status": "UNRELATED_OR_STAGED_MEDIA",
                 "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
                 "is_stock_suspect": True,
+                "container_valid": False,
                 "web_forensics_notes": (
                     f"Invalid WAV container signature ({size_str}) — missing RIFF/WAVE header."
                 ),
@@ -293,7 +304,7 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
                 duration_sec = round(nframes / float(framerate), 1) if framerate > 0 else 0.0
                 sample_frames = wf.readframes(min(nframes, 16000))
 
-            signal_label = "audio track verified"
+            signal_label = "audio track detected"
             if sampwidth == 2 and len(sample_frames) >= 2:
                 count = len(sample_frames) // 2
                 samples = struct.unpack(f"<{count}h", sample_frames[: count * 2])
@@ -307,10 +318,11 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
                 "status": "AUTHENTIC_CAPTURE",
                 "image_authenticity": "AUTHENTIC_CAPTURE",
                 "is_stock_suspect": False,
+                "container_valid": True,
                 "duration_sec": duration_sec,
                 "web_forensics_notes": (
-                    f"Valid WAV audio recording ({duration_sec:.1f}s, {size_str}, {signal_label}) "
-                    "verified for threat & credibility review."
+                    f"Valid WAV audio container ({duration_sec:.1f}s, {size_str}, {signal_label}) "
+                    "passed container integrity check."
                 ),
             }
         except Exception as err:
@@ -318,6 +330,7 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
                 "status": "UNRELATED_OR_STAGED_MEDIA",
                 "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
                 "is_stock_suspect": True,
+                "container_valid": False,
                 "web_forensics_notes": f"Corrupted WAV audio stream ({err}).",
             }
 
@@ -347,6 +360,7 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
             "status": "UNRELATED_OR_STAGED_MEDIA",
             "image_authenticity": "UNRELATED_OR_STAGED_MEDIA",
             "is_stock_suspect": True,
+            "container_valid": False,
             "web_forensics_notes": (
                 f"Invalid {fmt_label} audio container header ({size_str}) — "
                 "flagged as corrupted or spoofed media attachment."
@@ -357,8 +371,9 @@ def _inspect_single_audio(audio_path: str) -> Dict[str, Any]:
         "status": "AUTHENTIC_CAPTURE",
         "image_authenticity": "AUTHENTIC_CAPTURE",
         "is_stock_suspect": False,
+        "container_valid": True,
         "web_forensics_notes": (
-            f"Valid {fmt_label} audio recording ({size_str}) verified for threat & credibility review."
+            f"Valid {fmt_label} audio container ({size_str}) passed container integrity check."
         ),
     }
 
@@ -442,6 +457,7 @@ def inspect_media_forensics(media_paths: Optional[List[str]]) -> Dict[str, Any]:
             "status": "NO_EVIDENCE",
             "image_authenticity": "NO_EVIDENCE_ATTACHED",
             "is_stock_suspect": False,
+            "container_valid": False,
             "has_image": False,
             "has_video": False,
             "has_audio": False,
@@ -465,6 +481,7 @@ def inspect_media_forensics(media_paths: Optional[List[str]]) -> Dict[str, Any]:
         "status": agg_status,
         "image_authenticity": agg_auth,
         "is_stock_suspect": is_suspect,
+        "container_valid": not is_suspect,
         "has_image": counts["image"] > 0,
         "has_video": counts["video"] > 0,
         "has_audio": counts["audio"] > 0,

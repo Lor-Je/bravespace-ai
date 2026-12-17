@@ -137,14 +137,15 @@ def submit_anonymous_report(
         media_paths=media_paths,
     )
 
+    default_img_auth = "UNVERIFIED_OFFLINE" if has_media_evidence else "NO_EVIDENCE_ATTACHED"
     # Save AI Triage record
     ai_triage = AITriage(
         report_id=report.report_id,
         severity_level=triage_results["severity_level"],
         threat_score=triage_results["threat_score"],
-        credibility_score=triage_results.get("credibility_score", 85),
-        authenticity_assessment=triage_results.get("authenticity_assessment", "High Reliability"),
-        image_authenticity=triage_results.get("image_authenticity", "AUTHENTIC_CAPTURE"),
+        credibility_score=triage_results.get("credibility_score", 62 if has_media_evidence else 85),
+        authenticity_assessment=triage_results.get("authenticity_assessment", "Needs Verification" if has_media_evidence else "High Reliability"),
+        image_authenticity=triage_results.get("image_authenticity", default_img_auth),
         web_forensics_notes=triage_results.get("web_forensics_notes", None),
         sentiment_score=triage_results["sentiment_score"],
         text_analysis=triage_results["text_analysis"],
@@ -165,9 +166,9 @@ def submit_anonymous_report(
     ).first()
 
     # Determine Initial Status (Auto-Quarantine low-credibility/troll/staged-media reports)
-    credibility = triage_results.get("credibility_score", 85)
-    auth_verdict = triage_results.get("authenticity_assessment", "High Reliability")
-    image_auth = triage_results.get("image_authenticity", "AUTHENTIC_CAPTURE")
+    credibility = triage_results.get("credibility_score", 62 if has_media_evidence else 85)
+    auth_verdict = triage_results.get("authenticity_assessment", "Needs Verification" if has_media_evidence else "High Reliability")
+    image_auth = triage_results.get("image_authenticity", default_img_auth)
     is_quarantined = (
         (credibility < 30)
         or (auth_verdict == "Suspected False / Malicious" and credibility < 40)

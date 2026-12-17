@@ -68,6 +68,7 @@ export interface AITriage {
     | 'SUSPECTED_INTERNET_STOCK'
     | 'FAKED_CHAT_GENERATOR'
     | 'UNRELATED_OR_STAGED_MEDIA'
+    | 'UNVERIFIED_OFFLINE'
     | 'NO_EVIDENCE_ATTACHED';
   web_forensics_notes?: string;
   sentiment_score: number;

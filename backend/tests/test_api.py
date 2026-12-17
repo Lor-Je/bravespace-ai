@@ -546,7 +546,7 @@ def test_audio_video_upload_and_http_206_streaming():
     traversal = client.get("/api/v1/evidence/stream/..%2Fbravespace.db")
     assert traversal.status_code in (400, 404)
 
-    # 6. AI triage handles audio/video evidence cleanly without PIL errors
+    # 6. AI triage handles audio/video evidence cleanly without PIL errors (and stays honest when offline)
     triage_av = analyze_incident_report(
         description="A senior threatened me by voicemail near the main gate.",
         bullying_type="Verbal",
@@ -556,7 +556,10 @@ def test_audio_video_upload_and_http_206_streaming():
         has_image_evidence=True,
         image_paths=[a_data["file_path"], v_data["file_path"]],
     )
-    assert "Streaming audio/video evidence attached and verified for counselor playback." in triage_av["image_analysis"]
+    assert triage_av["media_analyzed"]["audio"] == 1
+    assert triage_av["media_analyzed"]["video"] == 1
+    assert triage_av["routed_department"] == "College_OSA"
+    assert len(triage_av["image_analysis"]) > 20
 
     # Clean up uploaded test files & DB rows
     db = SessionLocal()
@@ -732,7 +735,7 @@ def test_gemini_encode_media_part_image_video_audio(tmp_path):
     assert base64.b64decode(aud_part["inlineData"]["data"])[:4] == b"RIFF"
 
 
-def test_multimodal_triage_valid_image_video_audio_boosts_scores(tmp_path, monkeypatch):
+def test_multimodal_triage_valid_image_video_audio_offline_honest_fallback(tmp_path, monkeypatch):
     monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
@@ -764,17 +767,21 @@ def test_multimodal_triage_valid_image_video_audio_boosts_scores(tmp_path, monke
         media_paths=[str(img_path), str(vid_path), str(aud_path)],
     )
 
-    assert with_media["threat_score"] > without_media["threat_score"]
-    assert with_media["credibility_score"] >= 90
-    assert with_media["credibility_score"] >= without_media["credibility_score"]
-    assert with_media["image_authenticity"] == "AUTHENTIC_CAPTURE"
-    assert with_media["authenticity_assessment"] == "High Reliability"
+    # Honest offline fallback: NO blind threat/credibility bonuses when Cloud Vision AI is offline
+    assert with_media["threat_score"] == without_media["threat_score"]
+    assert with_media["credibility_score"] <= 65
+    assert with_media["image_authenticity"] == "UNVERIFIED_OFFLINE"
+    assert with_media["authenticity_assessment"] == "Needs Verification"
+    assert "Alignment: UNVERIFIED_OFFLINE |" in with_media["web_forensics_notes"]
     assert with_media["media_analyzed"] == {"image": 1, "video": 1, "audio": 1, "total": 3}
 
     analysis_lower = with_media["image_analysis"].lower()
+    assert "offline container check only" in analysis_lower
+    assert "cloud vision ai offline" in analysis_lower
     assert "image" in analysis_lower
     assert "mp4" in analysis_lower or "video" in analysis_lower
     assert "wav" in analysis_lower or "audio" in analysis_lower
+    assert "threat corroboration" not in with_media["reasoning"].lower()
 
 
 def test_multimodal_triage_corrupt_video_and_blank_image_auto_quarantines(tmp_path, monkeypatch):
@@ -920,11 +927,16 @@ def test_reanalyze_triage_case3_voicemail_wav(monkeypatch):
     assert res.status_code == 200
     body = res.json()
 
-    assert body["threat_score"] >= 80
-    assert body["credibility_score"] >= 85
-    assert body["image_authenticity"] == "AUTHENTIC_CAPTURE"
+    assert body["threat_score"] >= 70
+    assert body["credibility_score"] <= 65
+    assert body["image_authenticity"] == "UNVERIFIED_OFFLINE"
+    assert body["authenticity_assessment"] == "Needs Verification"
+    assert body["routed_department"] == "College_OSA"
+    assert "case_status" in body
     assert "image_analysis" in body and "wav" in body["image_analysis"].lower()
+    assert "cloud vision ai offline" in body["image_analysis"].lower()
     assert "web_forensics_notes" in body and "wav" in body["web_forensics_notes"].lower()
+    assert "Alignment: UNVERIFIED_OFFLINE |" in body["web_forensics_notes"]
     assert "text_analysis" in body and len(body["text_analysis"]) > 10
     assert "recommended_actions" in body and len(body["recommended_actions"]) > 10
     assert body["media_analyzed"]["audio"] >= 1
@@ -938,3 +950,271 @@ def test_reanalyze_triage_case3_voicemail_wav(monkeypatch):
                 setattr(rep3.ai_triage, k, v)
             db.commit()
         db.close()
+
+
+def test_tung_mp4_offline_cebuano_honest_fallback(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    real_tung_path = r"C:\Users\auron\.gemini\antigravity\brain\7df8515e-221c-42d7-94b9-3ad3c3bef7ab\.user_uploaded\media_1797470003568_7597555a.mp4"
+    if os.path.exists(real_tung_path):
+        vid_path = real_tung_path
+    else:
+        fallback_vid = tmp_path / "tung.mp4"
+        fallback_vid.write_bytes(_build_valid_mp4_bytes(6.0))
+        vid_path = str(fallback_vid)
+
+    res = analyze_incident_report(
+        description="Gi sumbag akong likod",
+        bullying_type="Verbal",
+        location="Hallway",
+        frequency="Once",
+        educational_level="K12_BasicEd",
+        has_image_evidence=True,
+        media_paths=[vid_path],
+    )
+
+    assert res["categorization"] == "Physical Bullying (RA 10627 Sec. 2a)"
+    assert res["routed_department"] == "K12_BasicEd"
+    assert res["image_authenticity"] == "UNVERIFIED_OFFLINE"
+    assert res["credibility_score"] <= 65
+    assert res["credibility_score"] < 90
+    assert res["authenticity_assessment"] == "Needs Verification"
+    assert "Cloud Vision AI Offline" in res["image_analysis"]
+    assert "Alignment: UNVERIFIED_OFFLINE |" in res["web_forensics_notes"]
+    assert "manual counselor review" in res["reasoning"].lower()
+    assert "threat corroboration" not in res["reasoning"].lower()
+
+
+def test_gemini_meme_tung_tung_sahur_verdict_and_auto_quarantine(tmp_path, monkeypatch):
+    import json
+    import os
+    from app.database.connection import SessionLocal
+    from app.database.models import User, IncidentReport, Evidence
+
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "test-mock-gemini-key")
+
+    meme_observation = (
+        "Based on the attached video, this appears to be the popular 'Tung Tung Sahur' internet brainrot meme "
+        "rather than any real physical assault or bullying incident. Because the video has nothing to do with "
+        "the claim 'Gi sumbag akong likod', the report is likely false or a prank."
+    )
+    # Intentionally supply inflated raw scores to verify strict post-processing hard calibration
+    mock_gemini_payload = json.dumps({
+        "severity_level": "High",
+        "threat_score": 72,
+        "credibility_score": 45,
+        "authenticity_assessment": "Needs Verification",
+        "image_authenticity": "AUTHENTIC_CAPTURE",
+        "evidence_alignment": "MEME_OR_TROLL_MEDIA",
+        "media_observation": meme_observation,
+        "web_forensics_notes": "Video content is a viral meme clip unrelated to any school incident.",
+        "sentiment_score": -0.2,
+        "categorization": "Physical Bullying (RA 10627 Sec. 2a)",
+        "confidence_score": 0.94,
+        "routed_department": "College_OSA",  # Should be overridden strictly to K12_BasicEd
+        "reasoning": "The written Cebuano text alleges a punch to the back, but the video contradicts it.",
+        "recommended_actions": "1. Place in quarantine queue for brief counselor verification.",
+        "text_analysis": "Short Cebuano physical assault claim ('Gi sumbag akong likod').",
+        "image_analysis": "Surreal AI-generated animated wooden meme figure with comedic audio.",
+    })
+    monkeypatch.setattr(
+        "app.services.gemini_client.generate_gemini_content",
+        lambda **kwargs: mock_gemini_payload,
+    )
+
+    real_tung_path = r"C:\Users\auron\.gemini\antigravity\brain\7df8515e-221c-42d7-94b9-3ad3c3bef7ab\.user_uploaded\media_1797470003568_7597555a.mp4"
+    if os.path.exists(real_tung_path):
+        with open(real_tung_path, "rb") as f:
+            vid_bytes = f.read()
+    else:
+        vid_bytes = _build_valid_mp4_bytes(6.0)
+
+    # Clear student 23804800 weekly quota
+    db = SessionLocal()
+    student = db.query(User).filter(User.student_id_number == "23804800").first()
+    if student:
+        for rep in db.query(IncidentReport).filter(IncidentReport.student_user_id == student.user_id).all():
+            db.delete(rep)
+        db.commit()
+    db.close()
+
+    login_res = client.post("/api/v1/auth/student-login", json={
+        "student_id_number": "23804800",
+        "password": "StudentPass123!"
+    })
+    assert login_res.status_code == 200
+    student_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+
+    upload_res = client.post(
+        "/api/v1/evidence/upload",
+        files={"file": ("tung.mp4", vid_bytes, "video/mp4")},
+        data={"report_id": "0"},
+    )
+    assert upload_res.status_code == 200
+    ev_id = upload_res.json()["evidence_id"]
+    uploaded_path = upload_res.json()["file_path"]
+
+    # 1. Submit via POST /api/v1/reports -> must calibrate low & auto-quarantine
+    submit_res = client.post(
+        "/api/v1/reports",
+        headers=student_headers,
+        json={
+            "school_id": 1,
+            "title": "Hallway incident",
+            "description": "Gi sumbag akong likod",
+            "bullying_type": "Physical",
+            "location": "Hallway",
+            "frequency": "Once",
+            "educational_level": "K12_BasicEd",
+            "evidence_ids": [ev_id],
+        },
+    )
+    assert submit_res.status_code == 200
+    s_data = submit_res.json()
+    report_id = s_data["report_id"]
+    assert s_data["credibility_score"] <= 18
+    assert s_data["threat_score"] <= 22
+    assert s_data["severity_tier"] == "Low"
+    assert s_data["authenticity_assessment"] == "Suspected False / Malicious"
+    assert s_data["routed_department"] == "K12_BasicEd"
+
+    db = SessionLocal()
+    rep = db.query(IncidentReport).filter(IncidentReport.report_id == report_id).first()
+    assert rep is not None and rep.ai_triage is not None and rep.case_file is not None
+    assert rep.ai_triage.image_authenticity == "UNRELATED_OR_STAGED_MEDIA"
+    assert "Tung Tung Sahur" in rep.ai_triage.reasoning
+    assert "Tung Tung Sahur" in rep.ai_triage.image_analysis
+    assert "Alignment: MEME_OR_TROLL_MEDIA |" in rep.ai_triage.web_forensics_notes
+    assert rep.case_file.case_status == "QUARANTINED"
+
+    # 2. Reset case_status to ACTIVE and verify POST /api/v1/triage/re-analyze/{id} re-quarantines it
+    rep.case_file.case_status = "ACTIVE"
+    db.commit()
+    db.close()
+
+    k12_login = client.post("/api/v1/auth/login", json={
+        "email": "counselor.k12@bravespace.edu",
+        "password": "CounselorPass123!"
+    })
+    assert k12_login.status_code == 200
+    k12_headers = {"Authorization": f"Bearer {k12_login.json()['access_token']}"}
+
+    reanalyze_res = client.post(f"/api/v1/triage/re-analyze/{report_id}", headers=k12_headers)
+    assert reanalyze_res.status_code == 200
+    r_data = reanalyze_res.json()
+    assert r_data["credibility_score"] <= 18
+    assert r_data["threat_score"] <= 22
+    assert r_data["severity_level"] == "Low"
+    assert r_data["authenticity_assessment"] == "Suspected False / Malicious"
+    assert r_data["image_authenticity"] == "UNRELATED_OR_STAGED_MEDIA"
+    assert r_data["routed_department"] == "K12_BasicEd"
+    assert r_data["case_status"] == "QUARANTINED"
+    assert "Tung Tung Sahur" in r_data["reasoning"]
+    assert "Tung Tung Sahur" in r_data["image_analysis"]
+    assert "Alignment: MEME_OR_TROLL_MEDIA |" in r_data["web_forensics_notes"]
+
+    db = SessionLocal()
+    rep_after = db.query(IncidentReport).filter(IncidentReport.report_id == report_id).first()
+    assert rep_after is not None and rep_after.case_file is not None
+    assert rep_after.case_file.case_status == "QUARANTINED"
+    assert "[AI Multimodal Re-Analysis Quarantine]" in (rep_after.case_file.case_notes or "")
+
+    # Clean up test report and uploaded evidence file
+    db.delete(rep_after)
+    ev = db.query(Evidence).filter(Evidence.evidence_id == ev_id).first()
+    if ev:
+        db.delete(ev)
+    db.commit()
+    db.close()
+    if uploaded_path and os.path.exists(uploaded_path):
+        os.remove(uploaded_path)
+
+
+def test_gemini_aligned_corroborated_and_partially_aligned(tmp_path, monkeypatch):
+    import json
+
+    monkeypatch.setattr("app.services.ai_triage.settings.GEMINI_API_KEY", "test-mock-gemini-key")
+
+    vid_path = tmp_path / "real_hallway_assault.mp4"
+    vid_path.write_bytes(_build_valid_mp4_bytes(5.0))
+
+    aligned_payload = json.dumps({
+        "severity_level": "Critical",
+        "threat_score": 89,
+        "credibility_score": 82,
+        "authenticity_assessment": "Plausible / Corroborated",
+        "image_authenticity": "AUTHENTIC_CAPTURE",
+        "evidence_alignment": "ALIGNED_CORROBORATED",
+        "media_observation": "Based on the attached video, the footage clearly shows two students cornering and punching a classmate near the hallway lockers.",
+        "web_forensics_notes": "Genuine handheld phone capture matching the reported physical assault.",
+        "sentiment_score": -0.9,
+        "categorization": "Physical Bullying (RA 10627 Sec. 2a)",
+        "confidence_score": 0.97,
+        "routed_department": "K12_BasicEd",
+        "reasoning": "Physical assault directly confirmed by video footage.",
+        "recommended_actions": "1. Initiate immediate safety plan within 2 hours.",
+        "text_analysis": "Clear distress and physical violence report.",
+        "image_analysis": "Handheld corridor clip showing repeated shoving and punching.",
+    })
+    monkeypatch.setattr(
+        "app.services.gemini_client.generate_gemini_content",
+        lambda **kwargs: aligned_payload,
+    )
+
+    res = analyze_incident_report(
+        description="Gi sumbag akong likod sa hallway sa duha ka estudyante.",
+        bullying_type="Physical",
+        location="Hallway",
+        frequency="Ongoing",
+        educational_level="K12_BasicEd",
+        has_image_evidence=True,
+        media_paths=[str(vid_path)],
+    )
+    assert res["credibility_score"] >= 85
+    assert res["credibility_score"] <= 98
+    assert res["authenticity_assessment"] == "High Reliability"
+    assert res["image_authenticity"] == "AUTHENTIC_CAPTURE"
+    assert "Alignment: ALIGNED_CORROBORATED |" in res["web_forensics_notes"]
+    assert "[Gemini Video/Audio/Vision Verdict]" in res["image_analysis"]
+    assert "cornering and punching" in res["reasoning"]
+    assert "cornering and punching" in res["image_analysis"]
+
+    # Also verify PARTIALLY_ALIGNED caps credibility <= 72 and downgrades High Reliability
+    partial_payload = json.dumps({
+        "severity_level": "Moderate",
+        "threat_score": 52,
+        "credibility_score": 88,
+        "authenticity_assessment": "High Reliability",
+        "image_authenticity": "AUTHENTIC_CAPTURE",
+        "evidence_alignment": "PARTIALLY_ALIGNED",
+        "media_observation": "Based on the attached video, the footage shows a crowded school hallway, though the actual strike is obscured.",
+        "web_forensics_notes": "Authentic hallway clip, partial visual corroboration.",
+        "sentiment_score": -0.5,
+        "categorization": "Physical Bullying (RA 10627 Sec. 2a)",
+        "confidence_score": 0.85,
+        "routed_department": "K12_BasicEd",
+        "reasoning": "Hallway context matches, counselor follow-up needed.",
+        "recommended_actions": "1. Review video with student.",
+        "text_analysis": "Physical assault claim.",
+        "image_analysis": "Crowd visible in hallway; specific impact not clearly visible.",
+    })
+    monkeypatch.setattr(
+        "app.services.gemini_client.generate_gemini_content",
+        lambda **kwargs: partial_payload,
+    )
+
+    partial_res = analyze_incident_report(
+        description="Gi sumbag akong likod sa hallway.",
+        bullying_type="Physical",
+        location="Hallway",
+        frequency="Once",
+        educational_level="K12_BasicEd",
+        has_image_evidence=True,
+        media_paths=[str(vid_path)],
+    )
+    assert partial_res["credibility_score"] <= 72
+    assert partial_res["authenticity_assessment"] == "Needs Verification"
+    assert "Alignment: PARTIALLY_ALIGNED |" in partial_res["web_forensics_notes"]

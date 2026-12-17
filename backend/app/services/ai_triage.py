@@ -68,7 +68,8 @@ HIGH_KEYWORDS = [
     "beat", "fight", "hit", "gang", "group chat", "doxx", "dox", "stalk", "steal",
     "push", "kick", "choke", "destroy", "burn", "sabotage", "banta", "away",
     "sinuntok", "tinulak", "ninakaw", "pinagkaisahan", "binugbog", "siniraan",
-    "sumbag", "hulga", "gidaogdaog", "hadlok", "threaten", "threatened", "threatening", "threat"
+    "sumbag", "gisumbag", "sinumbag", "gikulata", "gisipa", "gitukmod", "gisagpa", "patid",
+    "hulga", "gidaogdaog", "hadlok", "threaten", "threatened", "threatening", "threat"
 ]
 
 MODERATE_KEYWORDS = [
@@ -90,8 +91,43 @@ SEXUAL_KEYWORDS = [
 
 PHYSICAL_KEYWORDS = [
     "punch", "hit", "kick", "slap", "shove", "shoved", "push", "pushed", "hair", "trip", "bruise",
-    "suntok", "sampal", "tadyak", "tulak", "pasa", "nasaktan", "locker", "hallway", "cornered"
+    "suntok", "sampal", "tadyak", "tulak", "pasa", "nasaktan", "locker", "hallway", "cornered",
+    "sumbag", "gisumbag", "sinumbag", "kulata", "gikulata", "sipa", "gisipa",
+    "tukmod", "gitukmod", "sagpa", "gisagpa", "bun-og", "likod", "patid"
 ]
+
+VALID_EVIDENCE_ALIGNMENTS = {
+    "ALIGNED_CORROBORATED",
+    "PARTIALLY_ALIGNED",
+    "MISMATCH_CONTRADICTS",
+    "MEME_OR_TROLL_MEDIA",
+    "NO_EVIDENCE",
+}
+
+FLAGGED_MEDIA_AUTH_VALUES = {
+    "SUSPECTED_INTERNET_STOCK",
+    "FAKED_CHAT_GENERATOR",
+    "UNRELATED_OR_STAGED_MEDIA",
+}
+
+
+def _resolve_routed_department(educational_level: str, text_lower: str, suggested: Optional[str] = None) -> str:
+    """Strictly respects explicit K12_BasicEd vs College_OSA educational_level."""
+    if educational_level == "College_OSA":
+        return "College_OSA"
+    if educational_level == "K12_BasicEd":
+        return "K12_BasicEd"
+    if suggested in ("College_OSA", "K12_BasicEd"):
+        return suggested
+    is_college = any(
+        w in text_lower
+        for w in ["college", "university", "faculty", "dean", "professor", "osa", "freshman", "sophomore", "thesis", "capstone"]
+    )
+    return "College_OSA" if is_college else "K12_BasicEd"
+
+
+def _strip_alignment_prefix(notes: str) -> str:
+    return re.sub(r"^\s*Alignment:\s*[A-Z_]+\s*\|\s*", "", (notes or "").strip(), flags=re.IGNORECASE).strip()
 
 
 def analyze_with_gemini(
@@ -121,7 +157,7 @@ def analyze_with_gemini(
 
     prompt = f"""You are the official BraveSpace AI Multimodal Triage Agent for the University of Cebu educational system, compliant with Philippine DepEd Order No. 40, s. 2012, Anti-Bullying Act of 2013 (RA 10627), and Safe Spaces Act (RA 11313).
 
-Carefully analyze this anonymous student bullying report together with ALL attached multimodal evidence (Images, Videos, and/or Audio):
+Carefully analyze this anonymous student bullying report together with ALL attached multimodal evidence (Images, Videos, and/or Audio). Understand English, Tagalog/Filipino, and Cebuano/Bisaya (for example, "Gi sumbag akong likod" means "My back was punched" -> Physical Bullying RA 10627 Sec. 2a):
 - Incident Description: {description}
 - Stated Bullying Type: {bullying_type}
 - Campus Location: {location}
@@ -130,14 +166,21 @@ Carefully analyze this anonymous student bullying report together with ALL attac
 - Attached Media Evidence: {media_inventory}
 
 Your tasks:
-1. MULTIMODAL EVIDENCE ANALYSIS:
-   - ANALYZE IMAGES: Perform OCR on chat bubbles (English, Tagalog, and Cebuano/Bisaya) from Messenger, Instagram, TikTok, or SMS screenshots. Detect bruises, injuries, weapons, or visual harassment. Spot stock watermarks (Shutterstock, Getty, Pinterest, Reddit) or fake chat generator artifacts (mismatched fonts, spoofed status bar), and verify whether the image matches the written report.
-   - ANALYZE VIDEOS: Watch visual actions closely (shoving, cornering, punching, slapping, weapons, campus hallway/gate cues) AND listen to spoken threats, slurs, extortion, or taunts in the video audio track. Verify whether the video actually corroborates the written report vs. being an unrelated meme, repost, blank screen, or prank clip.
-   - ANALYZE AUDIO: Listen to and transcribe spoken threats, extortion, shouting, slurs, or harassment in English, Tagalog, or Cebuano/Bisaya. Flag unrelated music, prank audio, or silent/staged recordings.
+1. TRUE VISUAL, VIDEO & AUDIO INSPECTION + EVIDENCE-TO-REPORT ALIGNMENT:
+   - ACTUALLY LOOK at every attached image, WATCH every attached video frame-by-frame, and LISTEN to every attached audio/video soundtrack.
+   - Describe in plain, conversational English literally what you SEE and HEAR — start `media_observation` with phrases like "Based on the attached video, the footage shows...", "Based on the attached video, it appears to be...", "According to the attached image, I can see...", or "In the attached audio clip, I can hear...".
+   - EXPLICITLY DETECT AND CALL OUT BY NAME/DESCRIPTION any internet memes, viral brainrot videos (such as "Tung Tung Sahur", Skibidi Toilet, Italian brainrot / AI-generated surreal wooden or cartoon characters, TikTok edits, gaming clips, anime/cartoon clips, reaction memes), stock photos (Shutterstock, Getty, Pinterest, Reddit), fake chat generators (mismatched fonts, spoofed status bar), blank screens, or random unrelated footage!
+   - Compare what you literally see and hear directly against the student's written claim (`Incident Description`) and classify `evidence_alignment` strictly as ONE of:
+     * "ALIGNED_CORROBORATED": The image, video, or audio genuinely depicts and supports the reported bullying incident (e.g., actual chat threat OCR, real injury/bruise, real hallway confrontation, real spoken threat).
+     * "PARTIALLY_ALIGNED": The media shows plausible campus/chat context related to the claim, but key details cannot be fully confirmed and need counselor verification.
+     * "MISMATCH_CONTRADICTS": The media is unrelated to or directly contradicts the written claim (random footage, unrelated photo, staged/blank/corrupted clip).
+     * "MEME_OR_TROLL_MEDIA": The media is an internet meme, brainrot video (e.g., "Tung Tung Sahur"), cartoon/anime/gaming clip, TikTok edit, prank media, or obvious troll upload with nothing to do with a real bullying incident.
+     * "NO_EVIDENCE": No image, video, or audio file was attached.
 2. THREAT INDEX (0-100) & SEVERITY CALIBRATION:
    - Calibrate `threat_score` (0-100) directly from combined Text + Image + Video + Audio evidence.
-   - Corroborated physical violence, weapons, self-harm, or explicit spoken/written threats in image, video, or audio MUST raise `threat_score` & `severity_level` AND boost `credibility_score` (88-98, 'High Reliability').
-   - Output `severity_level`: 'Critical' (80-100 or immediate life threats/weapons/suicide/extortion), 'High' (60-79), 'Moderate' (40-59), or 'Low' (0-39).
+   - Corroborated physical violence, weapons, self-harm, or explicit spoken/written threats in genuine image, video, or audio MUST raise `threat_score` & `severity_level` AND boost `credibility_score` (85-98, 'High Reliability').
+   - If `evidence_alignment` is 'MEME_OR_TROLL_MEDIA' or 'MISMATCH_CONTRADICTS', this is likely a fake/prank submission: you MUST drop `credibility_score` to <= 18 ('Suspected False / Malicious'), set `image_authenticity` to 'UNRELATED_OR_STAGED_MEDIA' (or 'SUSPECTED_INTERNET_STOCK' / 'FAKED_CHAT_GENERATOR'), and keep `threat_score` <= 22 with `severity_level` = 'Low'.
+   - Output `severity_level`: 'Critical' (80-100 or immediate corroborated life threats/weapons/suicide/extortion), 'High' (60-79), 'Moderate' (40-59), or 'Low' (0-39).
 3. SENTIMENT SCORE: Output a float from -1.0 (severe emotional distress/trauma) to +1.0 (neutral).
 4. LEGAL CATEGORIZATION: Map precisely to one of:
    - 'Physical Bullying (RA 10627 Sec. 2a)'
@@ -145,17 +188,20 @@ Your tasks:
    - 'Social / Relational Bullying (RA 10627 Sec. 2c)'
    - 'Cyberbullying (RA 10627 Sec. 2d)'
    - 'Gender-Based Harassment (RA 11313 / DepEd Order 40)'
-5. ROUTED DEPARTMENT: Output 'K12_BasicEd' (Child Protection Committee) or 'College_OSA' (Office of Student Affairs).
-6. CONTEXTUAL REASONING: A detailed, clear paragraph explaining your assessment from the combined text, image, video, and audio findings.
-7. RECOMMENDED ACTIONS: Numbered actionable steps for guidance counselors under DepEd Order No. 40.
-8. TEXT ANALYSIS: Linguistic evaluation of words used, threats, and emotional tone.
-9. IMAGE / MULTIMODAL ANALYSIS (`image_analysis`): Specific findings from visual OCR, video motion/speech review, and audio transcription of every attached file.
+5. ROUTED DEPARTMENT: Output strictly '{educational_level}' ('K12_BasicEd' for Child Protection Committee or 'College_OSA' for Office of Student Affairs).
+6. CONTEXTUAL REASONING (`reasoning`): MUST open with or prominently include your plain-English visual/video/audio observation and evidence alignment verdict (so counselors immediately see what you saw/heard on the Overview tab), followed by your combined triage assessment.
+7. RECOMMENDED ACTIONS: Numbered actionable steps for guidance counselors under DepEd Order No. 40 (or quarantine/verification steps if prank/meme media was detected).
+8. TEXT ANALYSIS (`text_analysis`): Linguistic evaluation of English/Tagalog/Cebuano words used, threats, and emotional tone.
+9. PLAIN-ENGLISH MEDIA OBSERVATION (`media_observation`) & MULTIMODAL ANALYSIS (`image_analysis`):
+   - `media_observation`: 1-3 plain-English sentences describing literally what you saw/heard in the image/video/audio and whether it aligns with or contradicts the written report (example for a meme prank: "Based on the attached video, it appears to be the popular 'Tung Tung Sahur' internet brainrot meme rather than any real physical assault or bullying incident. Because the video has nothing to do with the claim 'Gi sumbag akong likod', the report is likely false or a prank."). If no media was attached, state "No visual, video, or audio media was attached to this report."
+   - `image_analysis`: Detailed OCR, visual scene, video action/speech, and audio transcription findings supporting `media_observation`.
 10. CREDIBILITY SCORE (0-100) & AUTHENTICITY VERDICT:
-    - Corroborated narratives with genuine image/video/audio evidence score 88-98 ('High Reliability').
-    - Unrelated memes, internet stock photos, fake chat generators, blank/corrupted clips, or media contradicting the claim MUST classify `image_authenticity` as 'SUSPECTED_INTERNET_STOCK', 'FAKED_CHAT_GENERATOR', or 'UNRELATED_OR_STAGED_MEDIA' and drop `credibility_score` to <= 25 ('Suspected False / Malicious').
+    - Corroborated narratives with genuine image/video/audio evidence (`ALIGNED_CORROBORATED`) score 85-98 ('High Reliability').
+    - Partially aligned evidence (`PARTIALLY_ALIGNED`) caps at <= 72 ('Needs Verification' or 'Plausible / Corroborated').
+    - Unrelated memes, brainrot videos, stock photos, fake chat generators, blank/corrupted clips, or media contradicting the claim MUST classify `image_authenticity` as 'UNRELATED_OR_STAGED_MEDIA', 'SUSPECTED_INTERNET_STOCK', or 'FAKED_CHAT_GENERATOR' and drop `credibility_score` to <= 18 ('Suspected False / Malicious').
     - Output `authenticity_assessment`: 'High Reliability' | 'Plausible / Corroborated' | 'Needs Verification' | 'Suspected False / Malicious'.
     - Output `image_authenticity`: 'AUTHENTIC_CAPTURE' | 'SUSPECTED_INTERNET_STOCK' | 'FAKED_CHAT_GENERATOR' | 'UNRELATED_OR_STAGED_MEDIA' | 'NO_EVIDENCE_ATTACHED'.
-    - Provide concise `web_forensics_notes` explaining your media authenticity verdict.
+    - Provide concise `web_forensics_notes` explaining your visual/media authenticity & alignment verdict.
 
 Respond strictly with valid JSON only (no markdown formatting, no backticks, no other text) matching this schema:
 {{
@@ -164,15 +210,17 @@ Respond strictly with valid JSON only (no markdown formatting, no backticks, no 
   "credibility_score": 92,
   "authenticity_assessment": "High Reliability",
   "image_authenticity": "AUTHENTIC_CAPTURE",
-  "web_forensics_notes": "Multimodal forensics confirms authentic student-captured evidence...",
+  "evidence_alignment": "ALIGNED_CORROBORATED" | "PARTIALLY_ALIGNED" | "MISMATCH_CONTRADICTS" | "MEME_OR_TROLL_MEDIA" | "NO_EVIDENCE",
+  "media_observation": "Based on the attached video, the footage clearly shows...",
+  "web_forensics_notes": "Multimodal inspection confirms...",
   "sentiment_score": -0.85,
   "categorization": "Cyberbullying (RA 10627 Sec. 2d)",
   "confidence_score": 0.96,
-  "routed_department": "K12_BasicEd",
-  "reasoning": "Detailed explanation combining text and media findings...",
+  "routed_department": "{educational_level}",
+  "reasoning": "Based on the attached video, the footage clearly shows... Combined with the written report...",
   "recommended_actions": "1. Immediate safety check...",
   "text_analysis": "Linguistic assessment...",
-  "image_analysis": "Visual OCR, video action/speech, and audio transcription findings..."
+  "image_analysis": "Detailed visual OCR, video action/speech, and audio transcription findings..."
 }}
 """
     from app.services.gemini_client import generate_gemini_content
@@ -183,8 +231,8 @@ Respond strictly with valid JSON only (no markdown formatting, no backticks, no 
         api_key=key,
         json_mode=True,
         temperature=0.2,
-        max_output_tokens=1024,
-        timeout_sec=32 if has_av else 16,
+        max_output_tokens=1400,
+        timeout_sec=40 if has_av else 18,
     )
 
     if not raw_text:
@@ -198,46 +246,111 @@ Respond strictly with valid JSON only (no markdown formatting, no backticks, no 
             clean_text = re.sub(r"\s*```$", "", clean_text)
 
         data = json.loads(clean_text)
-        image_auth = str(data.get("image_authenticity", "AUTHENTIC_CAPTURE" if media_counts["total"] > 0 else "NO_EVIDENCE_ATTACHED"))
-        web_notes = str(data.get("web_forensics_notes", "")).strip()
+        has_attached_media = media_counts["total"] > 0
+        image_auth = str(
+            data.get("image_authenticity", "AUTHENTIC_CAPTURE" if has_attached_media else "NO_EVIDENCE_ATTACHED")
+        ).upper().strip()
+        evidence_alignment = str(data.get("evidence_alignment", "")).upper().strip()
+        media_observation = str(data.get("media_observation", "")).strip()
+        web_notes_body = _strip_alignment_prefix(str(data.get("web_forensics_notes", "")))
         cred = int(data.get("credibility_score", 85))
-        auth_assess = str(data.get("authenticity_assessment", "High Reliability"))
+        threat_score = int(data.get("threat_score", 50))
+        severity_level = str(data.get("severity_level", "Moderate")).strip() or "Moderate"
+        auth_assess = str(data.get("authenticity_assessment", "High Reliability")).strip() or "High Reliability"
 
-        if image_auth in ["SUSPECTED_INTERNET_STOCK", "FAKED_CHAT_GENERATOR", "UNRELATED_OR_STAGED_MEDIA"]:
-            cred = min(cred, 25)
-            auth_assess = "Suspected False / Malicious"
+        # Normalize evidence_alignment
+        if not has_attached_media:
+            evidence_alignment = "NO_EVIDENCE"
+            image_auth = "NO_EVIDENCE_ATTACHED"
+        elif evidence_alignment not in VALID_EVIDENCE_ALIGNMENTS:
+            if image_auth in FLAGGED_MEDIA_AUTH_VALUES:
+                evidence_alignment = "MISMATCH_CONTRADICTS"
+            elif image_auth == "AUTHENTIC_CAPTURE":
+                evidence_alignment = "ALIGNED_CORROBORATED"
+            else:
+                evidence_alignment = "PARTIALLY_ALIGNED"
 
         # Cross-check with deterministic local container/pixel forensics so corrupted or blank files never bypass quarantine
         if forensics.get("is_stock_suspect"):
-            if image_auth not in ["SUSPECTED_INTERNET_STOCK", "FAKED_CHAT_GENERATOR", "UNRELATED_OR_STAGED_MEDIA"]:
+            if evidence_alignment not in ("MISMATCH_CONTRADICTS", "MEME_OR_TROLL_MEDIA"):
+                evidence_alignment = "MISMATCH_CONTRADICTS"
+            if image_auth not in FLAGGED_MEDIA_AUTH_VALUES:
                 image_auth = forensics.get("image_authenticity", "UNRELATED_OR_STAGED_MEDIA")
-            cred = min(cred, 25)
-            auth_assess = "Suspected False / Malicious"
             local_note = forensics.get("web_forensics_notes", "")
-            if local_note and local_note not in web_notes:
-                web_notes = f"{web_notes} {local_note}".strip()
-        elif not web_notes and forensics.get("web_forensics_notes"):
-            web_notes = forensics["web_forensics_notes"]
+            if local_note and local_note not in web_notes_body:
+                web_notes_body = f"{web_notes_body} {local_note}".strip()
+        elif not web_notes_body and forensics.get("web_forensics_notes"):
+            web_notes_body = forensics["web_forensics_notes"]
+
+        # CRITICAL HARD CALIBRATION based on evidence alignment & authenticity
+        if evidence_alignment in ("MISMATCH_CONTRADICTS", "MEME_OR_TROLL_MEDIA") or image_auth in FLAGGED_MEDIA_AUTH_VALUES:
+            if image_auth not in FLAGGED_MEDIA_AUTH_VALUES:
+                image_auth = "UNRELATED_OR_STAGED_MEDIA"
+            cred = min(cred, 18)
+            auth_assess = "Suspected False / Malicious"
+            threat_score = min(threat_score, 22)
+            severity_level = "Low"
+        elif evidence_alignment == "PARTIALLY_ALIGNED":
+            cred = min(cred, 72)
+            if auth_assess == "High Reliability":
+                auth_assess = "Needs Verification"
+        elif (
+            evidence_alignment == "ALIGNED_CORROBORATED"
+            and image_auth == "AUTHENTIC_CAPTURE"
+            and not forensics.get("is_stock_suspect")
+        ):
+            cred = min(max(cred, 85), 98)
+            auth_assess = "High Reliability"
 
         cred = min(max(cred, 5), 98)
-        threat_score = min(max(int(data.get("threat_score", 50)), 5), 100)
-        media_label = "[Gemini Multimodal Video/Audio/Vision]" if has_av else "[Gemini Vision OCR]"
+        threat_score = min(max(threat_score, 5), 100)
+
+        alignment_tag = evidence_alignment if evidence_alignment in VALID_EVIDENCE_ALIGNMENTS else "NO_EVIDENCE"
+        if not web_notes_body:
+            web_notes_body = "Multimodal visual and report alignment review completed."
+        web_notes = f"Alignment: {alignment_tag} | {web_notes_body}"
+
+        media_label = "[Gemini Video/Audio/Vision Verdict]" if has_av else "[Gemini Vision Verdict]"
+        raw_image_analysis = str(data.get("image_analysis", "")).strip()
+        if media_observation:
+            if not raw_image_analysis:
+                combined_image_analysis = media_observation
+            elif media_observation.lower() in raw_image_analysis.lower():
+                combined_image_analysis = raw_image_analysis
+            else:
+                combined_image_analysis = f"{media_observation} {raw_image_analysis}".strip()
+        else:
+            combined_image_analysis = raw_image_analysis
+
+        raw_reasoning = str(data.get("reasoning", "")).strip()
+        if media_observation and media_observation.lower() not in raw_reasoning.lower():
+            combined_reasoning = f"{media_observation} {raw_reasoning}".strip()
+        else:
+            combined_reasoning = raw_reasoning
+
+        routed_dept = _resolve_routed_department(
+            educational_level=educational_level,
+            text_lower=(description or "").lower(),
+            suggested=str(data.get("routed_department", "")).strip(),
+        )
 
         return {
-            "severity_level": str(data.get("severity_level", "Moderate")),
+            "severity_level": severity_level,
             "threat_score": threat_score,
             "credibility_score": cred,
             "authenticity_assessment": auth_assess,
             "image_authenticity": image_auth,
+            "evidence_alignment": alignment_tag,
+            "media_observation": media_observation,
             "web_forensics_notes": web_notes,
             "sentiment_score": float(data.get("sentiment_score", -0.5)),
             "categorization": str(data.get("categorization", "RA 10627 Anti-Bullying")),
             "confidence_score": float(data.get("confidence_score", 0.95)),
-            "routed_department": str(data.get("routed_department", "K12_BasicEd")),
-            "reasoning": f"[Gemini Multimodal AI] {data.get('reasoning', '')}",
+            "routed_department": routed_dept,
+            "reasoning": f"[Gemini Multimodal AI] {combined_reasoning}".strip(),
             "recommended_actions": str(data.get("recommended_actions", "")),
-            "text_analysis": f"[Gemini NLP] {data.get('text_analysis', '')}",
-            "image_analysis": f"{media_label} {data.get('image_analysis', '')}".strip(),
+            "text_analysis": f"[Gemini NLP] {data.get('text_analysis', '')}".strip(),
+            "image_analysis": f"{media_label} {combined_image_analysis}".strip(),
             "media_analyzed": media_counts,
         }
     except Exception as parse_err:
@@ -317,30 +430,18 @@ def analyze_incident_report(
     elif mod_matches:
         score += 10 + (len(mod_matches) * 2)
 
-    has_harm_keywords = bool(
-        critical_matches or high_matches or mod_matches or physical_matches or sexual_matches or cyber_matches
-    )
     is_suspect_media = bool(forensics.get("is_stock_suspect"))
-    has_verified_video = bool(forensics.get("has_video")) and not is_suspect_media
-    has_verified_audio = bool(forensics.get("has_audio")) and not is_suspect_media
-    has_verified_image = (
-        (bool(forensics.get("has_image")) and not is_suspect_media)
-        or (has_image_evidence and media_counts["total"] == 0)
+    has_uninspected_media = (media_counts["total"] > 0 and not is_suspect_media) or (
+        has_image_evidence and media_counts["total"] == 0
     )
 
-    media_threat_bonus = 0
-    if has_verified_video and has_harm_keywords:
-        media_threat_bonus += 8
-    if has_verified_audio:
-        media_threat_bonus += 6
-    if has_verified_image:
-        media_threat_bonus += 5
-
-    score += media_threat_bonus
+    # Honest Offline Fallback: NEVER award threat bonuses for uninspected visual/video/audio media.
+    # If container/pixel forensics flagged stock/blank/corrupted media, suppress alarm to Low.
     score = min(max(score, 15), 98)
-
-    # Determine Severity Tier
-    if score >= 80 or len(critical_matches) > 0:
+    if is_suspect_media:
+        score = min(score, 25)
+        severity_level = "Low"
+    elif score >= 80 or len(critical_matches) > 0:
         severity_level = "Critical"
     elif score >= 60 or len(high_matches) > 0:
         severity_level = "High"
@@ -364,49 +465,58 @@ def analyze_incident_report(
     else:
         categorization = "Verbal Bullying (RA 10627 Sec. 2b)"
 
-    # Department Routing
-    is_college = educational_level == "College_OSA" or any(
-        w in text_lower
-        for w in ["college", "university", "faculty", "dean", "professor", "block", "osa", "freshman", "sophomore", "thesis", "capstone"]
-    )
-    routed_dept = "College_OSA" if is_college else "K12_BasicEd"
+    # Department Routing (strictly respects educational_level)
+    routed_dept = _resolve_routed_department(educational_level=educational_level, text_lower=text_lower)
 
-    # Confidence calculation
-    has_any_valid_media = has_verified_image or has_verified_video or has_verified_audio
-    confidence = 0.95 if (has_any_valid_media and len(text_lower) > 60) else (0.90 if len(text_lower) > 40 else 0.82)
+    # Confidence calculation (never inflate confidence for uninspected offline media)
+    if has_uninspected_media:
+        confidence = 0.82 if len(text_lower) > 60 else (0.78 if len(text_lower) > 40 else 0.72)
+    else:
+        confidence = 0.90 if len(text_lower) > 40 else 0.82
 
-    # Build Multimodal Forensics Summary & Image/Media Analysis
+    # Build Honest Offline Container Forensics Summary & Image/Media Analysis
     inventory_str = _summarize_media_inventory(media_counts)
     per_file_notes = forensics.get("per_file_notes") or []
+    notes_joined = " ".join(per_file_notes).strip()
 
     if media_counts["total"] > 0:
-        image_auth = forensics.get("image_authenticity", "AUTHENTIC_CAPTURE")
-        web_notes = forensics.get("web_forensics_notes", "")
-        notes_joined = " ".join(per_file_notes)
         if is_suspect_media:
+            image_auth = forensics.get("image_authenticity", "UNRELATED_OR_STAGED_MEDIA")
+            web_notes = f"Alignment: MISMATCH_CONTRADICTS | {notes_joined}".strip()
             image_summary = (
-                f"[Local Multimodal Forensics — ALERT] Inspected {inventory_str}. "
+                f"[Offline Container Check — ALERT] Inspected {inventory_str}. "
                 f"{notes_joined} Flagged as {image_auth}; credibility reduced for counselor quarantine review."
             )
         else:
-            extra_av = (
-                " Streaming audio/video evidence attached and verified for counselor playback."
-                if (forensics.get("has_video") or forensics.get("has_audio"))
-                else ""
+            image_auth = "UNVERIFIED_OFFLINE"
+            container_detail = f" ({notes_joined})" if notes_joined else ""
+            web_notes = (
+                f"Alignment: UNVERIFIED_OFFLINE | Valid container detected{container_detail}, "
+                "but Google Gemini Vision/Video AI is offline (no GEMINI_API_KEY configured). "
+                "Actual visual/video content could not be inspected automatically — manual counselor playback is required."
             )
             image_summary = (
-                f"[Local Multimodal Forensics] Inspected {inventory_str}. "
-                f"{notes_joined} Metadata stripped: 0 GPS coordinates retained; privacy shield active.{extra_av}"
+                f"[Offline Container Check Only — Cloud Vision AI Offline] Inspected {inventory_str}. "
+                f"{notes_joined} Because Google Gemini Multimodal AI is currently offline (no API key configured), "
+                "the system could NOT watch the video or inspect visual content to verify whether it matches the written report. "
+                "Manual counselor playback is required before relying on credibility."
             )
     elif has_image_evidence:
-        image_auth = "AUTHENTIC_CAPTURE"
-        web_notes = "Sanitized visual attachment recorded and EXIF metadata stripped."
+        image_auth = "UNVERIFIED_OFFLINE"
+        web_notes = (
+            "Alignment: UNVERIFIED_OFFLINE | Valid container detected, but Google Gemini Vision/Video AI is offline "
+            "(no GEMINI_API_KEY configured). Actual visual/video content could not be inspected automatically — "
+            "manual counselor playback is required."
+        )
         image_summary = (
-            "Sanitized visual evidence inspected. Metadata stripped: 0 GPS coordinates retained. No device hardware leaked."
+            "[Offline Container Check Only — Cloud Vision AI Offline] Attached media recorded with EXIF stripped. "
+            "Because Google Gemini Multimodal AI is currently offline (no API key configured), the system could NOT "
+            "watch the video or inspect visual content to verify whether it matches the written report. "
+            "Manual counselor playback is required before relying on credibility."
         )
     else:
         image_auth = "NO_EVIDENCE_ATTACHED"
-        web_notes = "No media attachment submitted."
+        web_notes = "Alignment: NO_EVIDENCE | No media attachment submitted."
         image_summary = "No visual, video, or audio attachment submitted."
 
     # Contextual Reasoning & Actionable Recommendations
@@ -417,16 +527,20 @@ def analyze_incident_report(
         matched_flags.append(f"High-risk triggers: {', '.join(high_matches[:3])}")
     if media_counts["total"] > 0:
         if is_suspect_media:
-            matched_flags.append(f"Multimodal forensics alert ({image_auth}) on {inventory_str}")
+            matched_flags.append(f"Offline container forensics alert ({image_auth}) on {inventory_str}")
         else:
             matched_flags.append(
-                f"Multimodal evidence verified ({inventory_str}; +{media_threat_bonus} threat corroboration)"
+                f"Attached media ({inventory_str}) passed container checks only — Cloud Vision/Video AI is offline, "
+                "so visual/audio content alignment with the report requires manual counselor review"
             )
     elif has_image_evidence:
-        matched_flags.append("Digital/Visual evidence attached and EXIF sanitized")
+        matched_flags.append(
+            "Attached media passed container checks only — Cloud Vision/Video AI is offline, "
+            "so visual/audio content alignment with the report requires manual counselor review"
+        )
 
     reasoning = (
-        f"Automated Multimodal NLP & Forensics engine calculated a threat index of {score}/100. "
+        f"Automated NLP & Offline Container Check engine calculated a threat index of {score}/100. "
         f"Classified under {categorization} with {int(confidence * 100)}% model confidence. "
         f"Identified frequency pattern '{frequency}' at location '{location}'. "
         + (f"Detected indicators: {'; '.join(matched_flags)}. " if matched_flags else "")
@@ -467,7 +581,7 @@ def analyze_incident_report(
     )
 
     # Credibility & Authenticity Evaluation (0 - 100)
-    credibility = 80 if media_counts["total"] > 0 else 84  # Baseline for bona fide anonymous whistleblowers
+    credibility = 80 if (media_counts["total"] > 0 or has_image_evidence) else 84
     troll_words = [
         "asdf", "lololol", "haha", "fake report", "troll", "prank", "test only",
         "testing 123", "joke", "nonsense", "sample report", "just kidding"
@@ -485,22 +599,20 @@ def analyze_incident_report(
     if location.lower() not in ["other", "none", "unknown", ""]:
         credibility += 4
 
-    # Multimodal media corroboration bonuses (only when media passes container & pixel forensics)
-    if not is_suspect_media:
-        if has_verified_video:
-            credibility += 14
-        if has_verified_audio:
-            credibility += 12
-        if has_verified_image:
-            credibility += 10
-    else:
-        # Penalize stock, blank, spoofed, or corrupted media so reports.py auto-quarantines
-        credibility = min(credibility, 25)
+    # Honest Offline Fallback Calibration:
+    # - Suspect/corrupted/blank/stock media -> cap credibility <= 20 & quarantine
+    # - Valid container with Cloud Vision AI offline -> NO +14/+12/+10 bonuses; cap <= 62 & Needs Verification
+    if is_suspect_media:
+        credibility = min(credibility, 20)
+    elif has_uninspected_media:
+        credibility = min(credibility, 62)
 
     credibility = min(max(credibility, 15), 98)
 
     if is_suspect_media:
         authenticity = "Suspected False / Malicious"
+    elif has_uninspected_media:
+        authenticity = "Suspected False / Malicious" if credibility < 40 else "Needs Verification"
     elif credibility >= 80:
         authenticity = "High Reliability"
     elif credibility >= 60:
